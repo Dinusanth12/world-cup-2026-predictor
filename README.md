@@ -1,5 +1,7 @@
 # Dynamic FIFA Match Prediction System
 
+[![ci](https://github.com/Dinusanth12/world-cup-2026-predictor/actions/workflows/ci.yml/badge.svg)](https://github.com/Dinusanth12/world-cup-2026-predictor/actions/workflows/ci.yml)
+
 A quant-style match outcome prediction pipeline for international football (soccer) matches. This system combines statistical models (Dixon-Coles Poisson regression, Elo ratings, Bradley-Terry) with feature engineering and LLM-based interpretation to produce well-calibrated, honest match predictions.
 
 ## Honest Framing
