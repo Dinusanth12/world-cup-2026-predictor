@@ -1,0 +1,633 @@
+cache:
+  db_path: ./cache/fifa_prediction.db
+  ttl_hours:
+    results: 6
+    elo: 24
+    injuries: 4
+    odds: 24
+    xg: 24
+    history: 168
+apis:
+  worldcup:
+    base_url: https://worldcup26.ir
+    timeout: 15
+    docs: https://worldcup26.ir/api-docs
+    github: https://github.com/rezarahiminia/worldcup2026
+  clubelo:
+    base_url: https://www.clubelo.com
+    timeout: 10
+  world_football_elo:
+    base_url: https://eloratings.net
+    timeout: 10
+  intl_results:
+    base_url: https://raw.githubusercontent.com/martj42/international_results/master/results.csv
+    timeout: 30
+    repo: https://github.com/martj42/international_results
+goal_model:
+  model: decoupled
+  base_mu: 1.35
+  elo_coef: 0.7
+  home_adv_elo: 80
+  rho: -0.13
+  max_goals: 8
+  align_score_with_pick: true
+  score_pick:
+    prefer_xg_whole: false
+    close_match_max_xg_gap: 0.45
+    draw_lead_gap: 0.18
+    tight_draw_xg_gap: 0.28
+    tight_draw_prob_gap: 0.08
+    min_tournament_draw_rate: 0.48
+    min_wc_strength: 0.50
+    min_draw_prob: 0.32
+    min_both_elo: 1840
+    min_xg_gap_for_winner: 0.50
+  xg_display:
+    decimals: 1
+    snap_pick_to_rounded_xg: false
+    snap_max_gap: 0.40
+  forward_tune:
+    walk_forward: true
+    warmup_games: 3
+    use_production_elo: false
+    use_factors: false
+    use_wc_overlay: true
+    build_nudges: false
+    invalidate_wc_cache: false
+    refine: true
+    grid_draw_bias: [0.28, 0.32, 0.35, 0.38, 0.40, 0.42]
+    max_draw_bias: 0.42
+  calibrate:
+    target_mu_step: 0.2
+    skip_espn_sync: false
+    use_snapshot_only: true
+    invalidate_wc_cache: true
+  wc_recent:
+    enabled: true
+    window_days: 21
+    half_life_days: 5
+    min_games: 4
+    max_strength: 0.82
+    full_strength_games: 10
+    # Long-run history anchors (martj42 / pre-tournament calibration).
+    history_total_goals_ref: 2.55
+    history_draw_rate_ref: 0.30
+    history_draw_bias: 0.38
+    lam_mult_min: 1.0
+    lam_mult_max: 1.12
+    draw_bias_k: 1.20
+    draw_bias_min: 0.12
+    draw_bias_max: 0.48
+  wc_pace:
+    enabled: true
+    min_games: 4
+    max_strength: 0.85
+    full_strength_games: 10
+    trim_games: 1
+    ref_total_goals: 2.55
+    ref_total_shots: 18.0
+    ref_total_corners: 9.2
+    ref_total_yellows: 3.1
+    goals_mult_min: 1.0
+    goals_mult_max: 1.12
+    shots_mult_min: 1.05
+    shots_mult_max: 1.55
+  decoupled:
+    draw_bias: 0.38
+  dynamic_rho:
+    enabled: true
+    low_total: 2.4
+    high_total: 3.0
+    rho_high: -0.02
+  copula:
+    enabled: true
+    weight: 0.35
+    rho: -0.08
+    dynamic: true
+    low_total: 2.4
+    high_total: 3.0
+    rho_high: -0.02
+  realism:
+    enabled: true
+    knee_per_team: 2.15
+    compress_above_knee: 0.32
+    max_mu_per_team: 2.75
+    max_total_goals: 4.2
+    elo_tight_threshold: 0.35
+    tight_match_gap_shrink: 0.55
+  match_balance:
+    enabled: true
+    gap_open_dr: 0.85
+    min_gap_fraction: 0.35
+    prob_blend_dr: 0.88
+    prob_blend_weight: 0.58
+    both_strong_elo: 1840
+    both_strong_blend_boost: 0.22
+    both_strong_blend_cap: 0.60
+    prior_home: 0.34
+    prior_draw: 0.28
+    prior_away: 0.34
+    prior_home_edge: 0.05
+    toss_up_max_dr: 0.58
+    toss_up_max_top_prob: 0.54
+confidence:
+  decisiveness_weight: 0.08
+  max_pct: 92.0
+  low_threshold: 45.0
+  high_threshold: 60.0
+squad_value:
+  enabled: true
+  url: https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/players.csv.gz
+  timeout: 60
+  top_n_players: 23
+  use_wc_roster: true
+  wc_squads_file: data/wc_squads_2026.json
+  season_cutoff: 2024
+  weight: 0.12
+  elo_per_sd: 80
+  anchor_elo: 1780
+  max_elo_adjustment: 100
+  cache_ttl_hours: 24
+  valuations:
+    enabled: true
+    url: https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/player_valuations.csv.gz
+    timeout: 120
+    cache_ttl_hours: 72
+  goal_factor:
+    enabled: true
+    forward_top_n: 5
+    weight: 0.35
+    z_to_ratio: 0.1
+    money_weight: 0.35
+    forward_weight: 0.3
+    finisher_weight: 0.25
+    intl_weight: 0.1
+    attack_ratio_min: 0.82
+    attack_ratio_max: 1.22
+    defense_ratio_min: 0.88
+    defense_ratio_max: 1.12
+  attacking:
+    enabled: true
+    url: https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/appearances.csv.gz
+    timeout: 120
+    since: '2023-08-01'
+    min_minutes: 600
+    attack_weight: 0.2
+    cache_ttl_hours: 72
+odds:
+  enabled: false
+  api_key_env: ODDS_API_KEY
+  base_url: https://api.the-odds-api.com/v4
+  sport_key: soccer_fifa_world_cup
+  regions: eu,uk,us,au
+  timeout: 15
+  cache_ttl_hours: 24
+  min_fetch_hours: 24
+  blend_k: 0.0
+  score_pick_uses_model: true
+  totals_blend_k: 0.25
+  totals_markets: h2h,totals
+betting:
+  enabled: true
+  mode: model_only
+  use_best_odds: false
+  allow_model_only_picks: true
+  min_model_prob: 0.62
+  recommended_high_tier_only: false
+  tier_high_min: 0.68
+  tier_good_min: 0.58
+  tier_lean_min: 0.50
+  thresholds:
+    1X2: 0.68
+    1X2_min_elo_dr: 0.55
+    1X2_strong_prob: 0.68
+    O/U: 0.58
+    Goals: 0.54
+    BTTS: 0.58
+    Corners: 0.54
+    Shots: 0.54
+    SOT: 0.54
+    Cards: 0.54
+    Player props: 0.52
+    Tackles: 0.99
+    Saves: 0.99
+    Double chance: 0.68
+    Correct score: 0.1
+  max_picks: 14
+  max_picks_per_market: 2
+  align_with_prediction: true
+  stat_markets:
+    enabled: true
+    team_goals_enabled: true
+    corners_enabled: true
+    corners_dispersion: 1.45
+    corners_min_edge: 0.07
+    corners_min_pick_prob: 0.54
+    corners_max_pick_prob: 0.74
+    corners_prob_shrink: 0.15
+    shots_enabled: true
+    sot_enabled: true
+    cards_enabled: true
+    tackles_enabled: false
+    saves_enabled: false
+    team_corners_enabled: false
+    generic_min_edge: 0.06
+    generic_min_pick_prob: 0.54
+    generic_max_pick_prob: 0.76
+    generic_prob_shrink: 0.12
+    shots_min_pick_prob: 0.54
+    sot_min_pick_prob: 0.54
+    cards_min_pick_prob: 0.54
+    team_goals_min_pick_prob: 0.54
+    recommended_min_prob: 0.54
+  totals_over_floor_goals: 2.75
+  btts_enabled: true
+  btts_headline_floor: 0.58
+  double_chance_enabled: true
+  correct_score_enabled: true
+  max_correct_scores: 3
+  derive_btts_from_totals: true
+  parlay:
+    enabled: true
+    diverse_markets: true
+    diversify_markets: true
+    exclude_btts_no: true
+    exclude_btts: true
+    prob_tie_pct: 3.0
+    min_legs: 2
+    max_legs: 3
+    max_parlays: 5
+    max_btts_legs_per_parlay: 0
+    same_game_enabled: true
+    same_game_min_legs: 3
+    same_game_max_legs: 4
+    same_game_min_leg_prob: 0.52
+    same_game_min_leg_prob_floor: 0.45
+    same_game_sim_enabled: true
+    same_game_sim_n: 8000
+    same_game_sim_target_3leg_min: 0.22
+    same_game_sim_target_3leg_max: 0.42
+    same_game_sim_target_3leg_ideal: 0.32
+    same_game_sim_target_4leg_min: 0.16
+    same_game_sim_target_4leg_max: 0.32
+    same_game_sim_target_4leg_ideal: 0.24
+    same_game_max_parlays: 4
+    same_game_include_player_props: true
+    same_game_max_player_legs: 1
+  timeline_sim:
+    n_sims: 10000
+    regulation_minutes: 90
+    stoppage_minutes: 5
+    wc2026_format: true
+    hydration_minute_each_half: 22
+    hydration_break_duration: 3
+    halftime_minute: 45
+    halftime_duration_min: 15
+    post_break_intensity_enabled: true
+    post_break_mu_mult: 1.04
+    post_break_window_minutes: 10
+  player_props:
+    enabled: true
+    max_picks: 6
+    default_line: 0.5
+    min_pick_prob: 0.52
+    min_top_separation: 0.10
+    prob_shrink: 0.10
+    max_pick_prob: 0.72
+    shots_enabled: true
+    sot_enabled: true
+    tackles_enabled: false
+    saves_enabled: false
+    yellow_enabled: false
+    yellow_blend: 0.65
+    attack_output_scale: 0.35
+    value_scale: 0.18
+    sot_finisher_weight: 0.25
+    tackle_defender_weight: 0.2
+    gk_save_rate: 0.68
+    sot_per_shot_base: 0.34
+    cache_ttl_hours: 72
+  player_rates:
+    api_enabled: true
+    tm_enabled: true
+    lookback_fixtures: 5
+    min_minutes: 180
+    prior_blend: 0.7
+    api_blend_weight: 0.75
+    cache_ttl_hours: 12
+    timeout: 20
+features:
+  home_advantage_elo: 80
+  form:
+    half_life_matches: 5
+    lookback_matches: 15
+  h2h:
+    lookback_matches: 10
+    min_samples: 3
+  squad:
+    injury_contribution_threshold: 0.05
+  context:
+    altitude_threshold: 1500
+bayesian_elo:
+  enabled: false
+  lookback_matches: 15
+  prior_std: 280
+  obs_var: 0.11
+  process_noise: 420
+  innovation_elo_scale: 220
+  max_elo_delta: 45
+  home_adv_elo: 40
+dynamics:
+  enabled: false
+  lookback_matches: 12
+  combined_max_elo_delta: 55
+  ou_form:
+    enabled: true
+    kappa: 0.45
+    alpha: 0.18
+    gd_elo_scale: 70
+    half_life_matches: 5
+    max_elo_delta: 55
+    weight: 0.55
+  momentum:
+    enabled: true
+    half_life_matches: 3
+    elo_scale: 35
+    max_elo_delta: 35
+    weight: 0.25
+  entropy_blend:
+    enabled: false
+factors:
+  enabled: true
+  global_dampening: 0.42
+  h2h:
+    enabled: true
+    weight: 0.05
+    lookback_matches: 10
+    min_samples: 2
+    half_life_matches: 5
+    shrink_k: 4
+    max_abs_log: 0.1
+  form:
+    enabled: true
+    weight: 0.22
+    lookback_matches: 10
+    half_life_matches: 6
+    shrink_k: 5
+    ratio_min: 0.6
+    ratio_max: 1.7
+    max_abs_log: 0.15
+  wc_form:
+    enabled: true
+    weight: 0.58
+    lookback_matches: 6
+    half_life_matches: 2
+    shrink_k: 3
+    ratio_min: 0.55
+    ratio_max: 1.65
+    max_abs_log: 0.14
+  squad_age:
+    enabled: true
+    youth_attack_boost: 0.06
+    veteran_attack_penalty: 0.05
+    youth_share_min: 0.28
+    veteran_share_min: 0.22
+    aging_avg_age: 29.5
+    young_avg_age: 25.5
+    aging_favorite_penalty: 0.04
+    youth_underdog_boost: 0.04
+    favorite_elo_gap: 100
+    max_abs_log: 0.10
+  squad_player_rates:
+    enabled: true
+    goals_weight: 0.55
+    shots_weight: 0.25
+    sot_weight: 0.20
+    league_weight: 0.35
+    top_n_players: 11
+    scale: 0.22
+    shrink_k: 4.0
+    max_abs_log: 0.09
+  unbeaten_streak:
+    enabled: true
+    max_scan: 80
+    min_streak: 3
+    scale: 8.0
+    weight: 0.22
+    shrink_k: 10
+    max_abs_log: 0.16
+  resilient_underdog:
+    enabled: true
+    min_streak: 15
+    elo_gap_min: 70
+    elo_gap_max: 240
+    strength_scale: 20.0
+    home_penalty: 0.08
+    away_boost: 0.07
+    max_abs_log: 0.1
+  squad_tm:
+    enabled: true
+    max_abs_log: 0.12
+  rest:
+    enabled: true
+    baseline_days: 4
+    per_day: 0.02
+    max_deficit_days: 3
+  injuries:
+    enabled: true
+    file: data/injuries.json
+    clamp_min: 0.7
+    clamp_max: 1.3
+  wc_group:
+    enabled: true
+    mu_mult: 1.02
+  quality_gap:
+    enabled: false
+    min_signal: 0.85
+    z_weight: 0.5
+    form_weight: 0.4
+    scale: 0.2
+    max_abs_log: 0.24
+    weak_side_damp: 0.3
+    elo_contradict_shrink: 0.4
+    elo_tight_shrink: 0.6
+    elo_tight_threshold: 0.35
+  stage:
+    enabled: true
+    knockout_mu_mult: 0.97
+  coach:
+    enabled: true
+    score_scale: 0.18
+    max_abs_log: 0.08
+    intl_weight: 0.45
+    career_weight: 0.25
+    tenure_weight: 0.15
+    wc_exp_weight: 0.15
+  weather:
+    enabled: false
+    cache_ttl_hours: 6
+    timeout: 12
+    heat_temp_c: 32.0
+    heat_penalty: 0.025
+    rain_mm: 8.0
+    rain_penalty: 0.02
+    max_penalty: 0.05
+  altitude:
+    enabled: true
+    threshold_m: 1200
+    max_penalty: 0.06
+  travel:
+    enabled: true
+    per_1000km: 0.012
+    per_jet_hour: 0.008
+    max_penalty: 0.06
+  referee:
+    enabled: true
+    baseline_yellow_pg: 4.2
+    baseline_fouls_pg: 24.0
+    card_scale_weight: 0.35
+  clamp:
+    mu_mult_min: 0.82
+    mu_mult_max: 1.22
+  team_signals:
+    opponent_form:
+      enabled: true
+      lookback_matches: 15
+      half_life_matches: 5
+      weight: 0.18
+      shrink_k: 6
+      max_abs_log: 0.08
+    chemistry:
+      enabled: true
+      scale: 0.30
+      max_abs_log: 0.05
+    experience:
+      enabled: false
+      scale: 0.3
+      max_abs_log: 0.07
+    upset:
+      enabled: false
+      elo_gap_min: 80
+      elo_gap_max: 280
+      form_weight: 0.45
+      h2h_weight: 0.25
+      streak_weight: 0.3
+      min_score: 0.35
+      favourite_damp: 0.55
+      underdog_boost: 0.65
+      max_abs_log: 0.11
+  mental:
+    clutch:
+      enabled: false
+      lookback_matches: 15
+      half_life_matches: 6
+      scale: 0.22
+      max_abs_log: 0.08
+    big_match:
+      enabled: false
+      lookback_matches: 20
+      min_opponent_elo: 1700
+      scale: 0.2
+      max_abs_log: 0.07
+    bounce_back:
+      enabled: false
+      attack_boost: 0.06
+      concede_boost: 0.04
+      max_abs_log: 0.06
+    favorite_pressure:
+      enabled: false
+      elo_gap_min: 120
+      scale: 0.18
+      max_abs_log: 0.06
+squad_news:
+  api_key_env: API_FOOTBALL_KEY
+  api_football:
+    enabled: true
+  cache_ttl_hours: 6
+  timeout: 20
+  value_impact_weight: 0.65
+  auto_refresh_at_predict: true
+  refresh_ttl_hours: 1
+  news:
+    enabled: false
+    fill_gaps_at_predict: true
+    google_rss: true
+    bbc_rss: true
+    cache_ttl_hours: 3
+    max_headlines: 12
+    timeout: 15
+backtest:
+  n_calibration_bins: 10
+  skip_squad_blend: false
+  skip_elo_dynamics: false
+match_stats:
+  enabled: true
+  base_shots_per_team: 9.0
+  shots_intercept: 3.5
+  shots_per_xg: 5.0
+  base_corners_per_team: 4.6
+  corners_shot_weight: 0.28
+  corners_chase_weight: 0.14
+  base_tackles_per_team: 16.0
+  sot_per_shot: 0.34
+  base_yellow_per_team: 1.22
+  base_red_per_team: 0.08
+  pace_per_goal_above: 0.04
+  card_closeness_weight: 0.14
+  card_attack_pressure_weight: 0.24
+  card_red_pressure_weight: 0.3
+  knockout_card_mult: 1.1
+  api_blend_weight: 0.45
+  espn_blend_weight: 0.45
+  wc_cal:
+    enabled: true
+    min_games: 4
+    corners_mult_min: 0.88
+    corners_mult_max: 1.18
+    cards_mult_min: 0.72
+    cards_mult_max: 1.05
+  api:
+    enabled: true
+    lookback_fixtures: 5
+    cache_ttl_hours: 12
+    timeout: 20
+  espn:
+    enabled: true
+    lookback_matches: 5
+    cache_ttl_hours: 6
+    timeout: 20
+  team_profiles:
+    enabled: true
+    api_blend_weight: 0.4
+logging:
+  level: WARNING
+  format: '%(levelname)s: %(message)s'
+runtime:
+  fast_predict: false
+  gui_fast: true
+  gui:
+    include_player_props: true
+    auto_calibrate_on_start: false
+    display_min_prob: 0.80
+  auto_calibrate: true
+  gui_load_days: 2
+  warm_caches_at_start: true
+  fast:
+    skip_injury_refresh: true
+    skip_player_props: false
+    skip_player_rates_api: true
+    skip_match_stats_api: true
+    skip_match_stats_espn: true
+    skip_mental_signals: true
+    skip_squad_player_attack: true
+    timeline_n_sims_cap: 200
+live_scores:
+  espn_enrich: true
+  espn_sync_finished: true
+  overrides:
+    netherlands|japan:
+      home_goals: 2
+      away_goals: 2
+      minute: 84
+data_quality:
+  min_data_completeness: 0.5
