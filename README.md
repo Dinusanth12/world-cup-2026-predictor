@@ -4,6 +4,23 @@
 
 A quant-style match outcome prediction pipeline for international football (soccer) matches. This system combines statistical models (Dixon-Coles Poisson regression, Elo ratings, Bradley-Terry) with feature engineering and LLM-based interpretation to produce well-calibrated, honest match predictions.
 
+## How it did at the 2026 World Cup
+
+The tournament is over, so the model can be marked against what happened. Over 100 of the 104
+matches (the data snapshot ends before the semi-finals):
+
+| | Log loss | Brier | RPS | Accuracy |
+|---|---|---|---|---|
+| This model | 0.757 | 0.446 | 0.133 | 67.0% |
+| Walk-forward Elo baseline | 0.851 | 0.497 | 0.157 | 64.0% |
+| Even odds | 1.099 | 0.667 | 0.238 | 48.0% |
+
+Lower is better except accuracy. The Elo baseline only ever sees earlier matches, so it is the
+honest yardstick; the model's settings were partly fitted on tournament games, so read its line
+as a best case. The full write-up, with group stage against knockouts, calibration, the biggest
+surprises and those caveats in detail, is in [docs/SCORECARD_2026.md](docs/SCORECARD_2026.md).
+Rebuild it with `python -m backtest.scorecard`.
+
 ## Honest Framing
 
 **This is a decision-support and learning tool, not a system that beats bookmaker markets.** Closing odds from major books already price in nearly all public information; our realistic target is a well-calibrated model that's competitive with (not reliably better than) the market, with transparent backtesting to prove it.
