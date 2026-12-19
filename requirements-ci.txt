@@ -1,0 +1,10 @@
+# What the offline test suite needs. The full app (pyproject.toml) adds the OpenAI client,
+# scrapers and the database layer, which CI does not exercise.
+numpy>=1.24
+scipy>=1.10
+pandas>=2.0
+pydantic>=2.0
+pyyaml>=6.0
+python-dateutil>=2.8
+requests>=2.31
+pytest>=8
