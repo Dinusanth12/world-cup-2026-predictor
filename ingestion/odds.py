@@ -784,7 +784,7 @@ def market_total_goals(home: str, away: str) -> Optional[Dict[str, Any]]:
         return None
     event = _find_event(_fetch_all_odds(), home, away)
     if not event:
-    return None
+        return None
     return _devig_totals(event, home, away)
 
 
