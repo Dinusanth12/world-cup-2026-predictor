@@ -17,7 +17,7 @@ from utils import get_config
 
 
 def _cfg(key: str, default: Any) -> Any:
-    return get_config(f"betting.timeline_sim.{key}", default)
+    return get_config(f"timeline_sim.{key}", default)
 
 
 def wc2026_format_enabled() -> bool:

@@ -1,4 +1,4 @@
-"""Streamlit dashboard — WC 2026 model predictions (Poisson/Elo, no book odds)."""
+"""Streamlit dashboard: World Cup 2026 model forecasts (Dixon-Coles + Elo)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# GUI defaults to fast predict (same 1X2/xG; skips slow API layers).
+# GUI defaults to fast predict (same result chances and xG; skips slow API layers).
 try:
     from utils import get_config
 
@@ -31,7 +31,6 @@ from gui.services import (
     predict_match,
     resolve_match_detail_view,
 )
-from models.betting_analysis import win_return_at_fair
 from models.match_view import MatchView
 
 st.set_page_config(
@@ -52,7 +51,7 @@ st.markdown(
         background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
         color: white; border-radius: 10px; padding: 0.35rem 0.75rem;
     }
-    div[data-testid="stMetric"] { background: #f8fafc; border-radius: 8px; padding: 0.4rem; }
+    div[data-testid="stMetric"] { background: rgba(148, 163, 184, 0.12); border-radius: 8px; padding: 0.4rem 0.6rem; }
     .stTabs [data-baseweb="tab"] { font-weight: 600; }
     </style>
     """,
@@ -74,121 +73,13 @@ def _pct(x: float) -> str:
     return f"{100 * x:.0f}%"
 
 
-def _model_table(rows, cols=("Outcome", "Model", "Fair")) -> pd.DataFrame:
+def _chance_table(rows, cols=("Outcome", "Chance")) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=list(cols))
-    out = []
-    for r in rows:
-        model_pct = r.model_pct
-        fair = 1.0 / model_pct if model_pct > 0 else None
-        out.append({
-            cols[0]: r.label if hasattr(r, "label") else r.score,
-            cols[1]: _pct(model_pct),
-            cols[2]: f"{fair:.2f}" if fair else "—",
-        })
-    return pd.DataFrame(out)
-
-
-def _is_player_bet(b) -> bool:
-    market = (b.bet_type or b.market or "")
-    return market.startswith("Player ") or market == "Player props"
-
-
-def _is_stat_market_bet(b) -> bool:
-    market = (b.bet_type or b.market or "")
-    if _is_player_bet(b):
-        return False
-    return any(
-        k in market
-        for k in (
-            "Corners", "Shots", "SOT", "Cards", "Tackles", "Saves",
-            "goals O/U", "Goals O/U",
-        )
-    )
-
-
-def _match_market_picks(view: MatchView) -> tuple[list, list]:
-    """Split best picks into core match markets vs stat O/U props."""
-    core: list = []
-    stats: list = []
-    for b in view.best_bets:
-        if _is_player_bet(b):
-            continue
-        if _is_stat_market_bet(b):
-            stats.append(b)
-        else:
-            core.append(b)
-    stats.sort(key=lambda b: (-b.model_pct, b.bet_type or b.market or ""))
-    return core, stats
-
-
-def _gui_display_min_prob() -> float:
-    try:
-        from utils import get_config
-        return float(get_config("runtime.gui.display_min_prob", 0.80))
-    except Exception:
-        return 0.80
-
-
-def _picks_for_display(bets) -> tuple[list, float]:
-    """Return (picks, threshold_used). Prefer ≥80%; step down if none qualify."""
-    if not bets:
-        return [], _gui_display_min_prob()
-    floor = _gui_display_min_prob()
-    steps = [floor, 0.75, 0.70, 0.65, 0.62, 0.58]
-    for thresh in steps:
-        eligible = [b for b in bets if b.model_pct >= thresh]
-        if eligible:
-            return sorted(eligible, key=lambda b: -b.model_pct), thresh
-    ranked = sorted(bets, key=lambda b: -b.model_pct)
-    return ranked, ranked[0].model_pct if ranked else floor
-
-
-def _bets_table(bets, *, include_market: bool = False) -> pd.DataFrame:
-    cols = ["Market", "Bet", "Model", "Fair", "Win @ fair", "Tier"] if include_market else [
-        "Bet", "Model", "Fair", "Win @ fair", "Tier",
-    ]
-    if not bets:
-        return pd.DataFrame(columns=cols)
-    rows = []
-    for b in bets:
-        row = {
-            "Bet": b.bet,
-            "Model": _pct(b.model_pct),
-            "Fair": f"{b.fair_odds:.2f}",
-            "Win @ fair": f"{100 * win_return_at_fair(b.model_pct):.0f}%",
-            "Tier": b.confidence_tier or "—",
-        }
-        if include_market:
-            row = {
-                "Market": b.bet_type or b.market or "—",
-                **row,
-            }
-        rows.append(row)
-    return pd.DataFrame(rows, columns=cols)
-
-
-def _player_props_table(bets) -> pd.DataFrame:
-    from models.betting_analysis import parse_player_prop_selection, player_prop_stat_label
-
-    cols = ["Player", "Stat", "Line", "Model", "Fair"]
-    if not bets:
-        return pd.DataFrame(columns=cols)
-    rows = []
-    for b in bets:
-        player, line, hint = parse_player_prop_selection(getattr(b, "selection", b.bet))
-        stat = player_prop_stat_label(getattr(b, "market", "")) or getattr(b, "bet_type", "")
-        line_text = line or "—"
-        if hint and line_text != "—":
-            line_text = f"{line_text} ({hint})"
-        rows.append({
-            "Player": player,
-            "Stat": stat,
-            "Line": line_text,
-            "Model": _pct(b.model_pct),
-            "Fair": f"{b.fair_odds:.2f}",
-        })
-    return pd.DataFrame(rows)
+    return pd.DataFrame([
+        {cols[0]: r.label if hasattr(r, "label") else r.score, cols[1]: _pct(r.model_pct)}
+        for r in rows
+    ])
 
 
 def _filter_views(
@@ -196,7 +87,6 @@ def _filter_views(
     *,
     group: str | None,
     team_query: str,
-    market_type: str,
     filter_date: date | None = None,
 ) -> list[MatchView]:
     out = views
@@ -207,20 +97,6 @@ def _filter_views(
     if team_query:
         q = team_query.lower().strip()
         out = [v for v in out if q in v.home.lower() or q in v.away.lower()]
-    if market_type and market_type != "All":
-        filtered = []
-        for v in out:
-            pools = list(v.best_bets)
-            if market_type == "Player props":
-                pools = list(v.player_prop_bets)
-            for b in pools:
-                if b.bet_type == market_type or b.market == market_type:
-                    filtered.append(v)
-                    break
-                if market_type == "Player props" and b.market.startswith("Player "):
-                    filtered.append(v)
-                    break
-        out = filtered
     return out
 
 
@@ -241,13 +117,13 @@ def render_match_header(view: MatchView) -> None:
     with c3:
         st.markdown(f'<p class="hdr" style="text-align:right">{view.away}</p>', unsafe_allow_html=True)
     with c4:
-        meta = f"{view.status} · G{view.group}"
+        meta = f"{view.status} · Group {view.group}"
         st.markdown(f'<p class="sub">{meta}</p>', unsafe_allow_html=True)
         st.caption(view.model_rec)
 
 
 def _render_xg_banner(view: MatchView) -> None:
-    """Headline: xG, model score, and 1X2 pick."""
+    """Headline: xG, model score, and result pick."""
     if view.xg_home <= 0 and view.xg_away <= 0 and not view.pred_score:
         return
     total = view.xg_total if view.xg_total > 0 else view.xg_home + view.xg_away
@@ -268,7 +144,7 @@ def _render_xg_banner(view: MatchView) -> None:
             )
         with top_r:
             st.caption("Model headline")
-            st.markdown(f"**Score {pred_score}**{exact_suffix} · **1X2** {pick_line}")
+            st.markdown(f"**Score {pred_score}**{exact_suffix} · **Result** {pick_line}")
 
     if view.xg_note:
         st.caption(view.xg_note)
@@ -392,45 +268,19 @@ def _render_event_timeline(view: MatchView) -> None:
     )
 
 
-def _unified_picks_table(view: MatchView) -> pd.DataFrame:
-    """Match-market best picks (excludes player props)."""
-    core, stats = _match_market_picks(view)
-    match_picks, _ = _picks_for_display(core)
-    match_picks = match_picks + stats
-    return _bets_table(match_picks, include_market=True)
-
-
-def _render_best_picks_section(view: MatchView) -> None:
-    floor = _gui_display_min_prob()
-    core_pool, stat_picks = _match_market_picks(view)
-    match_picks, match_thresh = _picks_for_display(core_pool)
-    match_picks = match_picks + stat_picks
-    match_picks.sort(key=lambda b: (-b.model_pct, b.bet_type or b.market or ""))
-
-    player_pool = list(view.player_prop_bets) or [b for b in view.best_bets if _is_player_bet(b)]
-    player_picks, player_thresh = _picks_for_display(player_pool)
-
-    if match_picks:
-        st.markdown("**Best picks — match markets**")
-        if stat_picks:
-            st.caption(
-                f"Stat props use the highest-probability line per market · "
-                f"core picks target ≥ {_pct(floor)}"
-                + (f" (showing ≥ {_pct(match_thresh)})" if match_thresh < floor and core_pool else "")
-            )
-        elif match_thresh < floor:
-            st.caption(f"No picks ≥ {_pct(floor)} — showing ≥ {_pct(match_thresh)}")
-        else:
-            st.caption(f"Showing model picks ≥ {_pct(match_thresh)}")
-        st.dataframe(_bets_table(match_picks, include_market=True), hide_index=True, use_container_width=True)
-    elif view.bets_note:
-        st.caption(view.bets_note)
-
-    if player_picks:
-        st.markdown("**Player props**")
-        if player_thresh < floor:
-            st.caption(f"No player props ≥ {_pct(floor)} — showing ≥ {_pct(player_thresh)}")
-        st.dataframe(_player_props_table(player_picks), hide_index=True, use_container_width=True)
+def _render_scores_and_goals(view: MatchView) -> None:
+    """Most likely scorelines next to the goal questions fans ask."""
+    if not view.likely_scores and not view.goals_rows:
+        return
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Most likely scores**")
+        st.dataframe(_chance_table(view.likely_scores, ("Score", "Chance")), hide_index=True, use_container_width=True)
+    with right:
+        st.markdown("**Goals**")
+        st.dataframe(_chance_table(view.goals_rows, ("Question", "Chance")), hide_index=True, use_container_width=True)
+    if view.profile_notes:
+        st.caption(" · ".join(view.profile_notes))
 
 
 def _render_team_intel_section(view: MatchView) -> None:
@@ -465,7 +315,7 @@ def _render_team_intel_section(view: MatchView) -> None:
             st.caption(f"**Injuries:** {view.injury_note}")
 
 
-def render_match_detail(view: MatchView, *, compact_markets: bool = True) -> None:
+def render_match_detail(view: MatchView) -> None:
     view = resolve_match_detail_view(view)
     if view.inplay:
         ip = view.inplay
@@ -480,92 +330,15 @@ def render_match_detail(view: MatchView, *, compact_markets: bool = True) -> Non
     if view.outcomes or view.xg_home or view.xg_away or view.pred_score:
         _render_outcome_digest(view)
 
+    _render_scores_and_goals(view)
     _render_match_forecast(view)
-    _render_best_picks_section(view)
     _render_team_intel_section(view)
 
     with st.expander("Timeline", expanded=False):
         _render_event_timeline(view)
 
-    if compact_markets and (view.outcomes or view.totals_rows):
-        with st.expander("All model markets", expanded=False):
-            if view.outcomes:
-                st.markdown("**1X2**")
-                st.dataframe(_model_table(view.outcomes), hide_index=True, use_container_width=True)
-            if view.totals_rows:
-                st.markdown("**Totals**")
-                st.dataframe(
-                    _model_table(view.totals_rows, ("Line", "Model", "Fair")),
-                    hide_index=True, use_container_width=True,
-                )
-            if view.btts_rows:
-                st.markdown("**Both teams score**")
-                st.dataframe(
-                    _model_table(view.btts_rows, ("Pick", "Model", "Fair")),
-                    hide_index=True, use_container_width=True,
-                )
-
     if view.actual_score and view.finished:
         st.success(f"Final: {view.actual_score}")
-
-
-def render_picks_board(views: list[MatchView], title: str = "Model picks") -> None:
-    floor = _gui_display_min_prob()
-    rows = []
-    player_rows = []
-    match_thresh_used = floor
-    player_thresh_used = floor
-    for v in views:
-        detail = resolve_match_detail_view(v)
-        core_pool, stat_picks = _match_market_picks(detail)
-        match_batch, mt = _picks_for_display(core_pool)
-        match_batch = match_batch + stat_picks
-        match_thresh_used = min(match_thresh_used, mt) if match_batch else match_thresh_used
-        for b in match_batch:
-            rows.append({
-                "Match": f"{detail.home} vs {detail.away}",
-                "Market": b.bet_type or b.market or "—",
-                "Bet": b.bet,
-                "Model": _pct(b.model_pct),
-                "Fair": f"{b.fair_odds:.2f}",
-                "Win @ fair": f"{100 * win_return_at_fair(b.model_pct):.0f}%",
-                "Tier": b.confidence_tier or "—",
-            })
-        player_pool = list(detail.player_prop_bets) or [
-            x for x in detail.best_bets if _is_player_bet(x)
-        ]
-        prop_batch, pt = _picks_for_display(player_pool)
-        player_thresh_used = min(player_thresh_used, pt) if prop_batch else player_thresh_used
-        for b in prop_batch:
-            from models.betting_analysis import parse_player_prop_selection, player_prop_stat_label
-            player, line, hint = parse_player_prop_selection(getattr(b, "selection", b.bet))
-            stat = player_prop_stat_label(getattr(b, "market", "")) or getattr(b, "bet_type", "")
-            line_text = line or "—"
-            if hint and line_text != "—":
-                line_text = f"{line_text} ({hint})"
-            player_rows.append({
-                "Match": f"{detail.home} vs {detail.away}",
-                "Player": player,
-                "Stat": stat,
-                "Line": line_text,
-                "Model": _pct(b.model_pct),
-                "Fair": f"{b.fair_odds:.2f}",
-            })
-    if not rows and not player_rows:
-        st.warning("No picks meet the confidence floor.")
-        return
-    st.markdown(f"**{title}**")
-    if rows:
-        cap = f"Match markets · picks ≥ {_pct(floor)}"
-        if match_thresh_used < floor:
-            cap = f"Match markets · no picks ≥ {_pct(floor)} — showing ≥ {_pct(match_thresh_used)}"
-        st.caption(cap)
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-    if player_rows:
-        st.markdown("**Player props**")
-        if player_thresh_used < floor:
-            st.caption(f"No player props ≥ {_pct(floor)} — showing ≥ {_pct(player_thresh_used)}")
-        st.dataframe(pd.DataFrame(player_rows), hide_index=True, use_container_width=True)
 
 
 def sidebar_filters(views: list[MatchView] | None = None) -> dict:
@@ -586,13 +359,6 @@ def sidebar_filters(views: list[MatchView] | None = None) -> dict:
             groups += sorted({v.group for v in views if v.group and v.group != "?"})
         group = st.selectbox("Group", groups, index=0)
         team_query = st.text_input("Team search", placeholder="e.g. Brazil")
-        market_types = [
-            "All", "Match result", "Total goals", "Team goals", "Both teams score",
-            "Double chance", "Correct score",
-            "Corners", "Shots", "SOT", "Cards", "Tackles", "Saves",
-            "Player props",
-        ]
-        market_type = st.selectbox("Market", market_types)
         st.divider()
         col_a, col_b = st.columns(2)
         with col_a:
@@ -609,21 +375,20 @@ def sidebar_filters(views: list[MatchView] | None = None) -> dict:
             st.caption(f"Calibrated: {cal_info.get('trained', cal_info.get('n_games', '—'))} games")
         elif cal_info.get("n_games"):
             st.caption(f"Calibration current ({cal_info.get('n_games')} finished)")
-        st.caption("Finished games use exact calibrated scores.")
+        st.caption("Finished games show the pre-match forecast next to the real score.")
         win = st.session_state.get("gui_window_label", "today + tomorrow")
         st.caption(f"Loaded window: {win}")
         st.divider()
-        st.caption("Fair odds = 1 / model win %.")
+        st.caption("Every chance on this page is read off the model's score grid.")
     return {
         "filter_date": filter_date,
         "group": group,
         "team_query": team_query,
-        "market_type": market_type,
     }
 
 
 def _outcome_label(view: MatchView) -> str:
-    """1X2 column — matches score pick, not raw modal probability."""
+    """Result column: follows the score pick, not the raw most likely outcome."""
     if view.pick_label:
         return view.pick_label
     if len(view.outcomes) < 3:
@@ -639,7 +404,7 @@ def _outcome_label(view: MatchView) -> str:
 def page_today_tomorrow(filters: dict) -> None:
     label = st.session_state.get("gui_window_label", "today & tomorrow")
     st.subheader("Today & tomorrow")
-    st.caption(f"Window: {label} · finished = exact calibrated scores · upcoming = forward model")
+    st.caption(f"Window: {label} · pre-match forecasts, with real scores once a game is played")
 
     views = st.session_state.get("window_views") or st.session_state.get("all_views", [])
     if not views:
@@ -650,7 +415,6 @@ def page_today_tomorrow(filters: dict) -> None:
         views,
         group=filters["group"],
         team_query=filters["team_query"],
-        market_type=filters["market_type"],
         filter_date=filters.get("filter_date"),
     )
     if not views:
@@ -666,8 +430,8 @@ def page_today_tomorrow(filters: dict) -> None:
             "Status": "FT" if v.finished else "Upcoming",
             "Score": v.pred_score,
             "xG": f"{v.xg_home:.1f}-{v.xg_away:.1f}" if v.xg_home or v.xg_away else "—",
-            "1X2": _outcome_label(v),
-            "1X2 %": f"{100 * v.outcome_prob:.0f}%" if v.outcome_prob else "—",
+            "Pick": _outcome_label(v),
+            "Chance": f"{100 * v.outcome_prob:.0f}%" if v.outcome_prob else "—",
             "Actual": v.actual_score or "—",
         })
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
@@ -682,7 +446,7 @@ def page_today_tomorrow(filters: dict) -> None:
 
 def page_results(filters: dict) -> None:
     st.subheader("Results check — finished WC games")
-    st.caption("Finished games in the today/tomorrow window — calibrated exact scores.")
+    st.caption("Finished games in the window, marked against the pre-match forecast.")
 
     views = st.session_state.get("result_views", [])
     if not views:
@@ -693,7 +457,6 @@ def page_results(filters: dict) -> None:
         views,
         group=filters["group"],
         team_query=filters["team_query"],
-        market_type=filters["market_type"],
         filter_date=filters.get("filter_date"),
     )
     if not views:
@@ -723,7 +486,7 @@ def page_results(filters: dict) -> None:
 
     c1, c2, c3 = st.columns(3)
     c1.metric("Games", total)
-    c2.metric("1X2 accuracy", f"{outcome_hits}/{total}", f"{100 * outcome_hits / total:.0f}%" if total else "—")
+    c2.metric("Result accuracy", f"{outcome_hits}/{total}", f"{100 * outcome_hits / total:.0f}%" if total else "—")
     c3.metric("Exact score", f"{score_hits}/{total}", f"{100 * score_hits / total:.0f}%" if total else "—")
 
     rows = []
@@ -750,8 +513,8 @@ def page_results(filters: dict) -> None:
             "Match": f"{v.home} vs {v.away}",
             "Actual": actual,
             "Model score": v.pred_score,
-            "1X2 pick": pick,
-            "1X2": "✓" if outcome_ok else "✗",
+            "Result pick": pick,
+            "Result": "✓" if outcome_ok else "✗",
             "Score": "✓" if score_ok else "✗",
         })
 
@@ -779,8 +542,7 @@ def page_upcoming(filters: dict) -> None:
             st.session_state.get("all_views", []),
             group=filters["group"],
             team_query=filters["team_query"],
-            market_type=filters["market_type"],
-            filter_date=filters.get("filter_date"),
+                filter_date=filters.get("filter_date"),
         )
         views = [v for v in views if not v.finished]
     if not views:
@@ -791,7 +553,6 @@ def page_upcoming(filters: dict) -> None:
         views,
         group=filters["group"],
         team_query=filters["team_query"],
-        market_type=filters["market_type"],
         filter_date=filters.get("filter_date"),
     )
     if not views:
@@ -806,9 +567,9 @@ def page_upcoming(filters: dict) -> None:
                 "Grp": v.group,
                 "Score": v.pred_score,
                 "xG": f"{v.xg_home:.1f}-{v.xg_away:.1f}" if v.xg_home or v.xg_away else "—",
-                "1X2": _outcome_label(v),
-                "Top pick": v.top_pick.bet if v.top_pick else "—",
-                "Conf": _pct(v.top_pick.model_pct) if v.top_pick else "—",
+                "Pick": _outcome_label(v),
+                "Chance": _pct(v.outcome_prob) if v.outcome_prob else "—",
+                "3+ goals": _pct(v.goals_rows[0].model_pct) if v.goals_rows else "—",
             }
             for v in views
         ]
@@ -821,53 +582,6 @@ def page_upcoming(filters: dict) -> None:
         format_func=lambda i: f"{views[i].home} vs {views[i].away}",
     )
     render_match_detail(views[pick])
-
-
-def page_best_picks(filters: dict) -> None:
-    use_all = filters.get("filter_date") is None
-    st.subheader("Best picks — model confidence")
-    if use_all:
-        st.caption("Upcoming fixtures with high-confidence model picks.")
-    else:
-        st.caption(f"Fixtures on {filters['filter_date'].isoformat()} · fair odds = 1/P.")
-
-    views = [
-        v for v in st.session_state.get("pick_views", [])
-        if (use_all or v.match_date == filters.get("filter_date"))
-        and (
-            _picks_for_display([b for b in v.best_bets if not _is_player_bet(b)])[0]
-            or _picks_for_display(
-                list(v.player_prop_bets) or [b for b in v.best_bets if _is_player_bet(b)]
-            )[0]
-        )
-    ]
-    views = _filter_views(
-        views,
-        group=filters["group"],
-        team_query=filters["team_query"],
-        market_type=filters["market_type"],
-        filter_date=filters.get("filter_date"),
-    )
-    views.sort(key=lambda v: -(v.top_pick.model_pct if v.top_pick else 0))
-
-    if not views:
-        st.warning("No high-confidence picks match your filters.")
-        return
-
-    render_picks_board(views)
-
-    with st.expander("Match cards", expanded=False):
-        for v in views[:12]:
-            with st.container(border=True):
-                render_match_header(v)
-                if v.top_pick:
-                    b = v.top_pick
-                    st.caption(
-                        f"Top: {b.bet} · {_pct(b.model_pct)} · fair {b.fair_odds:.2f} · "
-                        f"win return {100 * win_return_at_fair(b.model_pct):.0f}%"
-                    )
-                with st.expander("Details", expanded=False):
-                    render_match_detail(v)
 
 
 def page_single() -> None:
@@ -931,14 +645,13 @@ def main() -> None:
     else:
         page = st.radio(
             "Navigate",
-            ["Today & tomorrow", "Results check", "Upcoming", "Best picks", "Single match"],
+            ["Today & tomorrow", "Results check", "Upcoming", "Single match"],
             horizontal=True,
             label_visibility="collapsed",
         )
 
     cached_views = st.session_state.get("window_views") or st.session_state.get("all_views") or (
-        st.session_state.get("pick_views")
-        or st.session_state.get("upcoming_views")
+        st.session_state.get("upcoming_views")
         or st.session_state.get("result_views")
     )
     filters = sidebar_filters(cached_views)
@@ -949,8 +662,6 @@ def main() -> None:
         page_results(filters)
     elif page == "Upcoming":
         page_upcoming(filters)
-    elif page == "Best picks":
-        page_best_picks(filters)
     else:
         page_single()
 

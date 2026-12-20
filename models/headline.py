@@ -40,7 +40,7 @@ def _pct(x: float) -> str:
 
 
 def build_match_headline(home: str, away: str, pred: Any) -> MatchHeadline:
-    """Build the canonical headline used across GUI, CLI, and betting alignment."""
+    """Build the canonical headline used across the GUI and CLI."""
     from calibration.xg_utils import round_xg, rounded_scoreline_for_pick, xg_total
     from models.stats_display import pick_name_from_score, pick_prob_from_score
 

@@ -538,7 +538,7 @@ def _espn_for_against_samples(team: str, before_date: Optional[date], hist) -> L
     return samples
 
 
-def team_betting_profile_espn(team: str, before_date: Optional[date], hist):
+def team_stat_profile_espn(team: str, before_date: Optional[date], hist):
     """Full for/against profile from ESPN recent internationals."""
     if not bool(_cfg("enabled", True)):
         return None

@@ -91,7 +91,7 @@ def test_elo_walk_forward_never_sees_later_results():
     key = (early.day, "A", "D")
     assert base[key] == pytest.approx(flipped[key])
     assert base[key][0] > base[key][2]  # the stronger side is favoured
-    # The tournament's own earlier results do feed later odds, as they would live.
+    # The tournament's own earlier results do feed later chances, as they would live.
     b_lost = sc.elo_walk_forward(history + [m("2026-06-12", "B", "D", 0, 5), later])
     b_won = sc.elo_walk_forward(history + [m("2026-06-12", "B", "D", 5, 0), later])
     k2 = (later.day, "B", "C")

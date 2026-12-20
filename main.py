@@ -197,23 +197,6 @@ def predict(
             except Exception as e:
                 logger.debug("Dynamics Elo adjustment skipped: %s", e)
 
-        # Optional market-odds probability anchor (skipped when odds.enabled=false).
-        market_probs = None
-        market_total_lam = None
-        lines = None
-        if bool(get_config("odds.enabled", False)):
-            try:
-                from ingestion.odds import market_probabilities, market_total_goals, market_lines
-
-                market_probs = market_probabilities(team_a, team_b)
-                lines = market_lines(team_a, team_b)
-                totals = market_total_goals(team_a, team_b)
-                if totals:
-                    market_total_lam = float(totals["implied_lambda"])
-            except Exception as e:
-                logger.debug(f"Odds lookup skipped: {e}")
-                lines = None
-
         prediction = predictor.predict(
             features,
             raw_context.team_a,
@@ -228,9 +211,6 @@ def predict(
             away_elo_raw=raw_context.team_b_elo,
             squad_value_home=sv_home,
             squad_value_away=sv_away,
-            market_probs=market_probs,
-            market_lines=lines,
-            market_total_lam=market_total_lam,
             is_knockout=raw_context.is_knockout,
             match_date=raw_context.match_date,
             finished=bool(wc_ctx.get("finished")),
@@ -251,81 +231,6 @@ def predict(
             ] or None
         except Exception:
             pass
-
-        prediction.market_lines = lines
-        if prediction.p_home_model is not None:
-            try:
-                from models.betting_analysis import analyze_betting
-
-                prediction.betting_analysis = analyze_betting(
-                    raw_context.team_a,
-                    raw_context.team_b,
-                    p_home_model=prediction.p_home_model,
-                    p_draw_model=prediction.p_draw_model,
-                    p_away_model=prediction.p_away_model,
-                    market_lines=lines,
-                    score_matrix=prediction.score_matrix,
-                    pred_score_home=prediction.pred_score_home,
-                    pred_score_away=prediction.pred_score_away,
-                    match_stats=prediction.match_stats,
-                    toss_up=bool(getattr(prediction, "toss_up", False)),
-                    elo_dr=getattr(prediction, "elo_dr", None),
-                )
-            except Exception as e:
-                logger.debug("Betting analysis skipped: %s", e)
-
-        try:
-            from models.betting_analysis import BettingAnalysis, determine_model_prediction, refresh_analysis_recommended
-            from models.player_props import build_player_prop_picks, merge_player_props_into_analysis
-
-            model_pred = None
-            if prediction.betting_analysis and prediction.betting_analysis.model_prediction:
-                model_pred = prediction.betting_analysis.model_prediction
-            elif prediction.p_home_model is not None:
-                model_pred = determine_model_prediction(
-                    raw_context.team_a,
-                    raw_context.team_b,
-                    pred_score_home=prediction.pred_score_home,
-                    pred_score_away=prediction.pred_score_away,
-                    p_home_model=prediction.p_home_model,
-                    p_draw_model=prediction.p_draw_model,
-                    p_away_model=prediction.p_away_model,
-                )
-            if model_pred and prediction.match_stats is not None:
-                skip_props = True
-                try:
-                    from runtime_perf import should_include_player_props
-                    skip_props = not should_include_player_props()
-                except Exception:
-                    pass
-                if not skip_props:
-                    prop_picks = build_player_prop_picks(
-                        raw_context.team_a,
-                        raw_context.team_b,
-                        model=model_pred,
-                        match_stats=prediction.match_stats,
-                        mu_home=prediction.expected_score_home,
-                        mu_away=prediction.expected_score_away,
-                        unavailable_home=prediction.unavailable_home,
-                        unavailable_away=prediction.unavailable_away,
-                        match_date=raw_context.match_date,
-                    )
-                    if prop_picks:
-                        if prediction.betting_analysis is None:
-                            prediction.betting_analysis = BettingAnalysis(
-                                model_prediction=model_pred,
-                                note="Player prop picks from squad data (no match odds).",
-                            )
-                        merge_player_props_into_analysis(prediction.betting_analysis, prop_picks)
-                        refresh_analysis_recommended(
-                            prediction.betting_analysis,
-                            home=raw_context.team_a,
-                            away=raw_context.team_b,
-                            toss_up=bool(getattr(prediction, "toss_up", False)),
-                            elo_dr=getattr(prediction, "elo_dr", None),
-                        )
-        except Exception as e:
-            logger.debug("Player prop picks skipped: %s", e)
 
         if prediction.match_stats is not None:
             from models.match_stats import format_stats_log

@@ -110,8 +110,6 @@ def render_outcome_table(
     p_home_model: Optional[float] = None,
     p_draw_model: Optional[float] = None,
     p_away_model: Optional[float] = None,
-    market_probs: Optional[dict] = None,
-    blend_k: float = 0.0,
 ) -> List[str]:
     label_w = max(len(home), len(away), len("Draw"), len("Outcome"), 10)
     pct_w = 6
@@ -130,166 +128,42 @@ def render_outcome_table(
         lines.append(_row([name, _pct(prob or 0)], widths, aligns))
     lines.append(_line(widths))
 
-    if market_probs and any(market_probs.get(k) for k in ("p_home", "p_draw", "p_away")):
-        lines.extend(["", "  MARKET ODDS (de-vigged avg)", _line(widths)])
-        lines.append(_row(["Outcome", "Chance"], widths, aligns))
-        lines.append(_line(widths))
-        for name, key in ((home, "p_home"), ("Draw", "p_draw"), (away, "p_away")):
-            mp = float(market_probs.get(key, 0) or 0)
-            lines.append(_row([name, _pct(mp)], widths, aligns))
-        lines.append(_line(widths))
-
-    if blend_k > 0 and use_model:
-        lines.extend(["", f"  BLENDED ({100 * blend_k:.0f}% market anchor)", _line(widths)])
-        lines.append(_row(["Outcome", "Chance"], widths, aligns))
-        lines.append(_line(widths))
-        for name, prob in ((home, p_home), ("Draw", p_draw), (away, p_away)):
-            lines.append(_row([name, _pct(prob)], widths, aligns))
-        lines.append(_line(widths))
-
     pick_prob = pick_prob_from_score(
         pred_home, pred_away,
         disp_h or p_home, disp_d or p_draw, disp_a or p_away,
     )
     lines.append(
-        f"  Pick: {pick_name} ({_pct(pick_prob)}) · "
+        f"  Pick: {pick_name} ({_pct(pick_prob)}) | "
         f"Confidence {confidence_pct:.0f}% ({confidence_label})"
     )
     return lines
 
 
-def render_value_probs(
-    home: str,
-    away: str,
-    p_home_v: Optional[float],
-    p_draw_v: Optional[float],
-    p_away_v: Optional[float],
-    pick_reason: str = "",
-) -> List[str]:
-    """Deprecated — model-only mode uses raw model probabilities."""
-    return []
-
-
-def render_odds_status(market_lines: Optional[dict], finished: bool = False) -> List[str]:
-    if market_lines and market_lines.get("decimal_home"):
-        n = market_lines.get("n_bookmakers", "?")
-        return [f"  Odds: loaded (avg of {n} bookmaker lines)"]
-    if finished:
-        return ["  Odds: pre-match lines unavailable for this finished game"]
-    return [
-        "  Odds: NOT FOUND — set ODDS_API_KEY in .env or run when cache is warm; betting picks disabled",
-    ]
-
-
-def render_market_decimals(home: str, away: str, market_lines: Optional[dict]) -> List[str]:
-    if not market_lines:
-        return []
-    dec_h = market_lines.get("decimal_home")
-    dec_d = market_lines.get("decimal_draw")
-    dec_a = market_lines.get("decimal_away")
-    if not any((dec_h, dec_d, dec_a)):
-        return []
-    label_w = max(len(home), len(away), len("Draw"), 12)
-    odds_w = 6
-    widths = [label_w, odds_w]
-    lines = ["", "  BOOKMAKER LINES (decimal avg)", _line(widths)]
-    lines.append(_row(["Outcome", "Odds"], widths, ["l", "r"]))
-    lines.append(_line(widths))
-    for name, dec in ((home, dec_h), ("Draw", dec_d), (away, dec_a)):
-        if dec:
-            lines.append(_row([name, f"{dec:.2f}"], widths, ["l", "r"]))
-    lines.append(_line(widths))
-    line = market_lines.get("totals_line")
-    if line and market_lines.get("decimal_over"):
-        lines.append(
-            f"  Totals: Over {line:g} @ {market_lines['decimal_over']:.2f}  |  "
-            f"Under @ {market_lines.get('decimal_under', 0):.2f}"
-        )
-    return lines
-
-
-def _fair_odds(prob: float) -> str:
-    if prob <= 0:
-        return "-"
-    return f"{1.0 / prob:.2f}"
-
-
 def render_compact_1x2(home: str, away: str, pred: Any) -> List[str]:
-    from ingestion.odds import price_from_lines
-
-    ml = pred.market_lines or {}
+    """Win / draw / loss chances straight from the model."""
     ph = pred.p_home_model if pred.p_home_model is not None else pred.p_home_win
     pd = pred.p_draw_model if pred.p_draw_model is not None else pred.p_draw
     pa = pred.p_away_model if pred.p_away_model is not None else pred.p_away_win
-    label_w = max(len(home), len(away), 5)
-    widths = [label_w, 6, 6, 6]
-    lines = ["", "  1X2", _line(widths)]
-    lines.append(_row(["Outcome", "Model", "Fair", "Odds"], widths, ["l", "r", "r", "r"]))
+    label_w = max(len(home), len(away), 7)
+    widths = [label_w, 6]
+    lines = ["", "  RESULT", _line(widths)]
+    lines.append(_row(["Outcome", "Chance"], widths, ["l", "r"]))
     lines.append(_line(widths))
-    for name, prob, sel in (
-        (home, ph, home),
-        ("Draw", pd, "Draw"),
-        (away, pa, away),
-    ):
-        dec, _book = price_from_lines(ml, "1X2", sel, home=home, away=away)
-        fair = _fair_odds(prob or 0)
-        odds = f"{dec:.2f}" if dec and dec > 1 else "-"
-        lines.append(_row([name, _pct(prob or 0), fair, odds], widths, ["l", "r", "r", "r"]))
+    for name, prob in ((home, ph), ("Draw", pd), (away, pa)):
+        lines.append(_row([name, _pct(prob or 0)], widths, ["l", "r"]))
     lines.append(_line(widths))
     return lines
 
 
-def render_score_odds_table(home: str, away: str, scores: List[tuple]) -> List[str]:
-    if not scores:
+def render_goals_profile(home: str, away: str, pred: Any) -> List[str]:
+    """3+ goals, both teams score, clean sheets, from the score matrix."""
+    matrix = getattr(pred, "score_matrix", None)
+    if matrix is None:
         return []
-    widths = [8, 6, 6]
-    lines = ["", "  SCORE ODDS", _line(widths)]
-    lines.append(_row(["Score", "Model", "Odds"], widths, ["c", "r", "r"]))
-    lines.append(_line(widths))
-    for h, a, p in scores[:6]:
-        lines.append(_row([f"{h}-{a}", _pct(p), _fair_odds(p)], widths, ["c", "r", "r"]))
-    lines.append(_line(widths))
-    return lines
+    from models.score_probs import goals_profile
 
-
-def render_odds_summary(home: str, away: str, market_lines: Optional[dict]) -> List[str]:
-    """Multi-bookmaker summary: count, avg vs best prices."""
-    if not market_lines or not market_lines.get("decimal_home"):
-        return [
-            "",
-            "  MARKET ODDS",
-            "    Not available — bookmakers may not list this fixture yet.",
-        ]
-    n = market_lines.get("n_bookmakers_h2h") or market_lines.get("n_bookmakers", "?")
-    lines = ["", f"  MARKET ODDS ({n} sportsbooks, de-vigged avg)"]
-    w_out, w_avg, w_best, w_book = 12, 6, 6, 12
-    widths = [w_out, w_avg, w_best, w_book]
-    lines.append(_line(widths))
-    lines.append(_row(["Outcome", "Avg", "Best", "Best @"], widths, ["l", "r", "r", "l"]))
-    lines.append(_line(widths))
-    for label, key in ((home, "home"), ("Draw", "draw"), (away, "away")):
-        avg = market_lines.get(f"decimal_{key}")
-        best = market_lines.get(f"best_decimal_{key}")
-        book = market_lines.get(f"best_book_{key}", "-")
-        lines.append(
-            _row(
-                [label[:w_out], f"{avg:.2f}" if avg else "-", f"{best:.2f}" if best else "-", str(book)[:w_book]],
-                widths,
-                ["l", "r", "r", "l"],
-            )
-        )
-    lines.append(_line(widths))
-    tline = market_lines.get("totals_line")
-    if tline and market_lines.get("decimal_over"):
-        nt = market_lines.get("n_bookmakers_totals", n)
-        lines.append(
-            f"  Total goals O/U {tline:g} ({nt} books): "
-            f"Over avg {market_lines['decimal_over']:.2f} best {market_lines.get('best_decimal_over', 0):.2f} "
-            f"@ {market_lines.get('best_book_over', '?')} | "
-            f"Under avg {market_lines.get('decimal_under', 0):.2f} best {market_lines.get('best_decimal_under', 0):.2f} "
-            f"@ {market_lines.get('best_book_under', '?')}"
-        )
-    return lines
+    parts = [f"{label} {_pct(p)}" for label, p in goals_profile(matrix, home, away)]
+    return ["", "  GOALS", "    " + "   |   ".join(parts)]
 
 
 def model_recommendation_text(home: str, away: str, pred: Any) -> str:
@@ -297,210 +171,6 @@ def model_recommendation_text(home: str, away: str, pred: Any) -> str:
     from models.headline import build_match_headline
 
     return build_match_headline(home, away, pred).summary
-
-
-def render_best_bets_compact(home: str, away: str, analysis: Any, pred: Any = None) -> List[str]:
-    """Model picks ranked by win probability; fair odds match model %."""
-    from models.betting_analysis import describe_pick, fair_odds
-    from ingestion.odds import price_from_lines
-
-    lines: List[str] = ["", "  MODEL PICKS (ranked by win %)"]
-    if pred is not None:
-        lines.append(f"    {model_recommendation_text(home, away, pred)}")
-
-    if analysis is None:
-        lines.append("    No odds loaded — model probabilities still shown in 1X2 table.")
-        return lines
-
-    mp = getattr(analysis, "model_prediction", None)
-    if mp is not None and getattr(mp, "supports_text", ""):
-        lines.append(f"    {mp.supports_text}")
-
-    ml = getattr(pred, "market_lines", None) if pred is not None else None
-    rec = getattr(analysis, "recommended", None) or []
-    if not rec:
-        note = getattr(analysis, "note", "") or "No model picks above confidence threshold."
-        lines.append(f"    {note}")
-        return lines
-
-    w_bet, w_mod, w_fair, w_odds = 28, 6, 6, 6
-    widths = [w_bet, w_mod, w_fair, w_odds]
-    lines.append(_line(widths))
-    lines.append(_row(["Bet", "Model", "Fair", "Odds"], widths, ["l", "r", "r", "r"]))
-    lines.append(_line(widths))
-    for p in rec:
-        detail = describe_pick(home, away, p)
-        odds, _book = price_from_lines(ml or {}, p.market, p.selection, home=home, away=away, fallback=p.decimal_odds)
-        lines.append(
-            _row(
-                [
-                    detail["bet"][:w_bet],
-                    _pct(p.model_prob),
-                    f"{fair_odds(p.model_prob):.2f}",
-                    f"{odds:.2f}",
-                ],
-                widths,
-                ["l", "r", "r", "r"],
-            )
-        )
-    lines.append(_line(widths))
-    return lines
-
-
-def render_player_props_compact(home: str, away: str, analysis: Any) -> List[str]:
-    """Player prop picks from squad data (model-only fair odds)."""
-    if analysis is None:
-        return []
-    props = [p for p in (getattr(analysis, "picks", None) or []) if p.market.startswith("Player ")]
-    if not props:
-        return []
-    from models.betting_analysis import describe_pick, fair_odds
-
-    lines = ["", "  PLAYER PROPS (squad data)"]
-    w_player, w_stat, w_line, w_mod, w_fair = 18, 16, 10, 6, 6
-    widths = [w_player, w_stat, w_line, w_mod, w_fair]
-    lines.append(_line(widths))
-    lines.append(_row(["Player", "Stat", "Line", "Model", "Fair"], widths, ["l", "l", "l", "r", "r"]))
-    lines.append(_line(widths))
-    from models.betting_analysis import parse_player_prop_selection, player_prop_stat_label
-
-    for p in sorted(props, key=lambda x: -x.model_prob):
-        player, line, hint = parse_player_prop_selection(p.selection)
-        stat = player_prop_stat_label(p.market)
-        line_col = f"{line} ({hint})" if hint else line
-        lines.append(
-            _row(
-                [player[:w_player], stat[:w_stat], line_col[:w_line], _pct(p.model_prob), f"{fair_odds(p.model_prob):.2f}"],
-                widths,
-                ["l", "l", "l", "r", "r"],
-            )
-        )
-    lines.append(_line(widths))
-    return lines
-
-
-def render_value_picks_compact(home: str, away: str, analysis: Any, pred: Any = None) -> List[str]:
-    return render_best_bets_compact(home, away, analysis, pred)
-
-
-def render_recommended_list(entries: List[tuple]) -> List[str]:
-    """Cross-match model picks — highest win % per game."""
-    if not entries:
-        return ["", "  MODEL PICKS", "    No picks found."]
-    from models.betting_analysis import describe_pick, best_pick_per_match, fair_odds
-    from ingestion.odds import price_from_lines
-
-    per_game = best_pick_per_match(entries)
-    ranked = sorted(per_game, key=lambda x: -x[2].model_prob)
-    w_match, w_bet, w_mod, w_fair, w_odds = 18, 26, 6, 6, 6
-    widths = [w_match, w_bet, w_mod, w_fair, w_odds]
-    lines = ["", "  MODEL PICKS (highest win % per match)", _line(widths)]
-    lines.append(_row(["Match", "Bet", "Model", "Fair", "Odds"], widths, ["l", "l", "r", "r", "r"]))
-    lines.append(_line(widths))
-    for home, away, pick in ranked[:15]:
-        detail = describe_pick(home, away, pick)
-        odds, _book = price_from_lines({}, pick.market, pick.selection, home=home, away=away, fallback=pick.decimal_odds)
-        try:
-            from ingestion.odds import market_lines as ml_fn
-            ml = ml_fn(home, away) or {}
-            odds, _book = price_from_lines(ml, pick.market, pick.selection, home=home, away=away, fallback=pick.decimal_odds)
-        except Exception:
-            pass
-        lines.append(
-            _row(
-                [
-                    detail["match"][:w_match],
-                    detail["bet"][:w_bet],
-                    _pct(pick.model_prob),
-                    f"{fair_odds(pick.model_prob):.2f}",
-                    f"{odds:.2f}",
-                ],
-                widths,
-                ["l", "l", "r", "r", "r"],
-            )
-        )
-    lines.append(_line(widths))
-    return lines
-
-
-def render_same_game_parlays(parlays: List[Any], home: str, away: str) -> List[str]:
-    if not parlays:
-        return []
-    lines = ["", f"  SAME-GAME PARLAYS — {home} vs {away}"]
-    for i, pl in enumerate(parlays, 1):
-        prob = pl.get("model_prob", getattr(pl, "model_prob", 0))
-        odds = pl.get("combined_odds", getattr(pl, "combined_odds", 0))
-        n = pl.get("n_legs", getattr(pl, "n_legs", 0))
-        lines.append(f"    [{i}] {n}-leg @ {odds:.2f}  ({_pct(float(prob))})")
-        legs = pl.get("legs", getattr(pl, "legs", []))
-        for leg in legs:
-            bet = leg.get("bet") or leg.get("selection", "")
-            lines.append(
-                f"        • {bet} {_pct(float(leg.get('model_prob', 0)))} "
-                f"@{leg.get('odds', 0):.2f}"
-            )
-    return lines
-
-
-def render_parlays(parlays: List[Any]) -> List[str]:
-    if not parlays:
-        return []
-    lines = ["", "  PARLAYS (highest combined model win %)"]
-    for i, pl in enumerate(parlays, 1):
-        lines.append(
-            f"    [{i}] {pl.n_legs}-leg @ {pl.combined_odds:.2f}  "
-            f"({_pct(pl.model_prob)})"
-        )
-        for leg in pl.legs:
-            bet = leg.get("bet") or leg.get("selection", "")
-            lines.append(
-                f"        • {leg['match']} — {bet} "
-                f"{_pct(float(leg.get('model_prob', 0)))} @{leg['odds']:.2f}"
-            )
-    return lines
-
-
-def render_betting_picks(analysis: Any, best_only: bool = False) -> List[str]:
-    if analysis is None:
-        return []
-    from models.betting_analysis import fair_odds
-
-    picks = getattr(analysis, "picks", None) or []
-    lines: List[str] = ["", "  MODEL PICKS"]
-    if not picks:
-        note = getattr(analysis, "note", "") or "No picks above confidence threshold."
-        lines.append(f"    {note}")
-        return lines
-
-    show = picks[:1] if best_only else picks
-    mkt_w, sel_w, mod_w, fair_w, odds_w = 8, 16, 6, 6, 6
-    widths = [mkt_w, sel_w, mod_w, fair_w, odds_w]
-    lines.append(_line(widths))
-    lines.append(_row(["Market", "Selection", "Model", "Fair", "Book"], widths, ["l", "l", "r", "r", "r"]))
-    lines.append(_line(widths))
-    for p in show:
-        rating = f" ({p.rating})" if p.rating else ""
-        lines.append(
-            _row(
-                [
-                    p.market,
-                    p.selection[:sel_w],
-                    _pct(p.model_prob) + rating,
-                    f"{fair_odds(p.model_prob):.2f}",
-                    f"{p.decimal_odds:.2f}",
-                ],
-                widths,
-                ["l", "l", "r", "r", "r"],
-            )
-        )
-    lines.append(_line(widths))
-    if picks:
-        top = max(picks, key=lambda p: p.model_prob)
-        lines.append(
-            f"  Top pick: {top.market} — {top.selection} "
-            f"({_pct(top.model_prob)}, fair {fair_odds(top.model_prob):.2f})"
-        )
-    return lines
 
 
 def render_forecast_table(
@@ -581,7 +251,7 @@ def render_forecast_table(
     )
     lines.append(_line(widths))
     if p_draw:
-        lines.append(f"  Draw {_pct(p_draw)} · predicted score {pred_home}-{pred_away}")
+        lines.append(f"  Draw {_pct(p_draw)} | predicted score {pred_home}-{pred_away}")
     return lines
 
 
@@ -694,6 +364,9 @@ def side_by_side_stats(
             ("Yel For", "yellow_for", "yellow_for"),
         ]
         for label, h_attr, a_attr in profile_rows:
+            h_val, a_val = _prof_val(home_profile, h_attr), _prof_val(away_profile, a_attr)
+            if all(v in ("—", "0.0") for v in (h_val, a_val)):
+                continue  # no data for this stat; skip the empty row
             out.append({
                 home: _prof_val(home_profile, h_attr),
                 "Stat": label,
@@ -848,7 +521,7 @@ def render_result_check(
         f"    Outcome: {'OK' if pick_ok else 'MISS'}  |  Exact score: {'OK' if score_ok else 'MISS'}",
     ]
     if not used_profile:
-        lines.append("    (pre-match model — profiles not used)")
+        lines.append("    (pre-match model, no per-match profiles)")
     return lines
 
 
@@ -913,8 +586,6 @@ def print_prediction_report(
             pick_name, ph, pa, pred.confidence_pct, pred.confidence_label,
             p_home_model=pred.p_home_model, p_draw_model=pred.p_draw_model,
             p_away_model=pred.p_away_model,
-            market_probs=pred.market_probs or pred.market_lines,
-            blend_k=pred.market_blend_k or 0.0,
         ):
             print(line)
         if pred.match_stats is not None:
@@ -942,14 +613,15 @@ def print_prediction_report(
             rnd_s = f"{rnd_h}-{rnd_a}"
             note = f"  (xG rounds to {rnd_s})" if rnd_s != pick_s else ""
             print(
-                f"  xG: {home} {format_xg(mu_h)}  –  {format_xg(mu_a)} {away}  "
-                f"(total {format_xg(xg_total(mu_h, mu_a))}) · model pick {pick_s}{note}"
+                f"  xG: {home} {format_xg(mu_h)} - {format_xg(mu_a)} {away}  "
+                f"(total {format_xg(xg_total(mu_h, mu_a))}) | model pick {pick_s}{note}"
             )
         for line in render_compact_1x2(home, away, pred):
             print(line)
-        for line in render_best_bets_compact(home, away, getattr(pred, "betting_analysis", None), pred):
+        alts = [s for s in (pred.most_likely_scores or [])[1:4]]
+        for line in render_alt_scores(home, away, alts):
             print(line)
-        for line in render_player_props_compact(home, away, getattr(pred, "betting_analysis", None)):
+        for line in render_goals_profile(home, away, pred):
             print(line)
 
     for line in render_unavailable(home, away, pred):

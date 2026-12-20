@@ -103,7 +103,7 @@ def inplay_outcome_probs(
         return {}
 
     if n_sims is None:
-        n_sims = int(get_config("betting.timeline_sim.n_sims", 10_000))
+        n_sims = int(get_config("timeline_sim.n_sims", 10_000))
 
     return aggregate_timeline_sim(
         home=home,

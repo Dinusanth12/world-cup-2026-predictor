@@ -174,148 +174,27 @@ squad_value:
     min_minutes: 600
     attack_weight: 0.2
     cache_ttl_hours: 72
-odds:
-  enabled: false
-  api_key_env: ODDS_API_KEY
-  base_url: https://api.the-odds-api.com/v4
-  sport_key: soccer_fifa_world_cup
-  regions: eu,uk,us,au
-  timeout: 15
-  cache_ttl_hours: 24
-  min_fetch_hours: 24
-  blend_k: 0.0
-  score_pick_uses_model: true
-  totals_blend_k: 0.25
-  totals_markets: h2h,totals
-betting:
-  enabled: true
-  mode: model_only
-  use_best_odds: false
-  allow_model_only_picks: true
-  min_model_prob: 0.62
-  recommended_high_tier_only: false
-  tier_high_min: 0.68
-  tier_good_min: 0.58
-  tier_lean_min: 0.50
-  thresholds:
-    1X2: 0.68
-    1X2_min_elo_dr: 0.55
-    1X2_strong_prob: 0.68
-    O/U: 0.58
-    Goals: 0.54
-    BTTS: 0.58
-    Corners: 0.54
-    Shots: 0.54
-    SOT: 0.54
-    Cards: 0.54
-    Player props: 0.52
-    Tackles: 0.99
-    Saves: 0.99
-    Double chance: 0.68
-    Correct score: 0.1
-  max_picks: 14
-  max_picks_per_market: 2
-  align_with_prediction: true
-  stat_markets:
-    enabled: true
-    team_goals_enabled: true
-    corners_enabled: true
-    corners_dispersion: 1.45
-    corners_min_edge: 0.07
-    corners_min_pick_prob: 0.54
-    corners_max_pick_prob: 0.74
-    corners_prob_shrink: 0.15
-    shots_enabled: true
-    sot_enabled: true
-    cards_enabled: true
-    tackles_enabled: false
-    saves_enabled: false
-    team_corners_enabled: false
-    generic_min_edge: 0.06
-    generic_min_pick_prob: 0.54
-    generic_max_pick_prob: 0.76
-    generic_prob_shrink: 0.12
-    shots_min_pick_prob: 0.54
-    sot_min_pick_prob: 0.54
-    cards_min_pick_prob: 0.54
-    team_goals_min_pick_prob: 0.54
-    recommended_min_prob: 0.54
-  totals_over_floor_goals: 2.75
-  btts_enabled: true
-  btts_headline_floor: 0.58
-  double_chance_enabled: true
-  correct_score_enabled: true
-  max_correct_scores: 3
-  derive_btts_from_totals: true
-  parlay:
-    enabled: true
-    diverse_markets: true
-    diversify_markets: true
-    exclude_btts_no: true
-    exclude_btts: true
-    prob_tie_pct: 3.0
-    min_legs: 2
-    max_legs: 3
-    max_parlays: 5
-    max_btts_legs_per_parlay: 0
-    same_game_enabled: true
-    same_game_min_legs: 3
-    same_game_max_legs: 4
-    same_game_min_leg_prob: 0.52
-    same_game_min_leg_prob_floor: 0.45
-    same_game_sim_enabled: true
-    same_game_sim_n: 8000
-    same_game_sim_target_3leg_min: 0.22
-    same_game_sim_target_3leg_max: 0.42
-    same_game_sim_target_3leg_ideal: 0.32
-    same_game_sim_target_4leg_min: 0.16
-    same_game_sim_target_4leg_max: 0.32
-    same_game_sim_target_4leg_ideal: 0.24
-    same_game_max_parlays: 4
-    same_game_include_player_props: true
-    same_game_max_player_legs: 1
-  timeline_sim:
-    n_sims: 10000
-    regulation_minutes: 90
-    stoppage_minutes: 5
-    wc2026_format: true
-    hydration_minute_each_half: 22
-    hydration_break_duration: 3
-    halftime_minute: 45
-    halftime_duration_min: 15
-    post_break_intensity_enabled: true
-    post_break_mu_mult: 1.04
-    post_break_window_minutes: 10
-  player_props:
-    enabled: true
-    max_picks: 6
-    default_line: 0.5
-    min_pick_prob: 0.52
-    min_top_separation: 0.10
-    prob_shrink: 0.10
-    max_pick_prob: 0.72
-    shots_enabled: true
-    sot_enabled: true
-    tackles_enabled: false
-    saves_enabled: false
-    yellow_enabled: false
-    yellow_blend: 0.65
-    attack_output_scale: 0.35
-    value_scale: 0.18
-    sot_finisher_weight: 0.25
-    tackle_defender_weight: 0.2
-    gk_save_rate: 0.68
-    sot_per_shot_base: 0.34
-    cache_ttl_hours: 72
-  player_rates:
-    api_enabled: true
-    tm_enabled: true
-    lookback_fixtures: 5
-    min_minutes: 180
-    prior_blend: 0.7
-    api_blend_weight: 0.75
-    cache_ttl_hours: 12
-    timeout: 20
+timeline_sim:
+  n_sims: 10000
+  regulation_minutes: 90
+  stoppage_minutes: 5
+  wc2026_format: true
+  hydration_minute_each_half: 22
+  hydration_break_duration: 3
+  halftime_minute: 45
+  halftime_duration_min: 15
+  post_break_intensity_enabled: true
+  post_break_mu_mult: 1.04
+  post_break_window_minutes: 10
+player_rates:
+  api_enabled: true
+  tm_enabled: true
+  lookback_fixtures: 5
+  min_minutes: 180
+  prior_blend: 0.7
+  api_blend_weight: 0.75
+  cache_ttl_hours: 12
+  timeout: 20
 features:
   home_advantage_elo: 80
   form:
@@ -355,8 +234,6 @@ dynamics:
     elo_scale: 35
     max_elo_delta: 35
     weight: 0.25
-  entropy_blend:
-    enabled: false
 factors:
   enabled: true
   global_dampening: 0.42
@@ -606,15 +483,12 @@ runtime:
   fast_predict: false
   gui_fast: true
   gui:
-    include_player_props: true
     auto_calibrate_on_start: false
-    display_min_prob: 0.80
   auto_calibrate: true
   gui_load_days: 2
   warm_caches_at_start: true
   fast:
     skip_injury_refresh: true
-    skip_player_props: false
     skip_player_rates_api: true
     skip_match_stats_api: true
     skip_match_stats_espn: true

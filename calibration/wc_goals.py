@@ -45,7 +45,6 @@ from ingestion.elo import EloRatingFetcher
 from utils import get_config
 
 from calibration.score_picker import (
-    blend_total_mu,
     dynamic_rho,
     pick_display_score,
     pick_modal_score,
@@ -1042,7 +1041,6 @@ def predict_scoreline(
     total_mu_mult: Optional[float] = None,
     allow_forward_nudges: bool = False,
     venue_country: Optional[str] = None,
-    market_total_lam: Optional[float] = None,
     match_date=None,
     tournament_as_of=None,
 ) -> Dict[str, Any]:
@@ -1069,10 +1067,6 @@ def predict_scoreline(
         tm = float(np.clip(float(total_mu_mult), 0.70, 1.30))
         mu_h = float(np.clip(mu_h * tm, MU_MIN, MU_MAX))
         mu_a = float(np.clip(mu_a * tm, MU_MIN, MU_MAX))
-
-    if market_total_lam is not None and not used_profile:
-        k = float(get_config("odds.totals_blend_k", 0.35))
-        mu_h, mu_a = blend_total_mu(mu_h, mu_a, market_total_lam, k)
 
     if not used_profile:
         mu_h, mu_a = realistic_mus(mu_h, mu_a, home_elo, away_elo)

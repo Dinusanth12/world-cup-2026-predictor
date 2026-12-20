@@ -31,19 +31,6 @@ def fast_cfg(key: str, default: Any) -> Any:
     return get_config(f"runtime.fast.{key}", default)
 
 
-def should_include_player_props() -> bool:
-    """Include player props when enabled; GUI respects include_player_props even in batch."""
-    if not bool(get_config("betting.player_props.enabled", True)):
-        return False
-    if is_gui_mode() and bool(get_config("runtime.gui.include_player_props", True)):
-        return True
-    if os.environ.get("FIFA_GUI_BATCH", "").strip() in ("1", "true", "yes"):
-        return False
-    if is_fast_predict() and bool(fast_cfg("skip_player_props", True)):
-        return False
-    return True
-
-
 def warm_runtime_caches(*, force: bool = False) -> Dict[str, Any]:
     """Preload heavy once-per-process data (history, Elo, squad table)."""
     global _WARMED

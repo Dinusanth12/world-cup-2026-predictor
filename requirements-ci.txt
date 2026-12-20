@@ -1,5 +1,4 @@
-# What the offline test suite needs. The full app (pyproject.toml) adds the OpenAI client,
-# scrapers and the database layer, which CI does not exercise.
+# What the offline test suite needs. The dashboard adds streamlit (pip install -e ".[gui]").
 numpy>=1.24
 scipy>=1.10
 pandas>=2.0

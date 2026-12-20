@@ -192,22 +192,6 @@ def _partition_fixtures_on_date(
     return finished, upcoming
 
 
-def _prefetch_odds() -> bool:
-    """Optional odds warm-cache (skipped when odds.enabled=false)."""
-    try:
-        from utils import get_config
-        if not bool(get_config("odds.enabled", False)):
-            return False
-        from ingestion.odds import has_odds_data, _fetch_all_odds
-        if not has_odds_data():
-            return False
-        n = len(_fetch_all_odds())
-        return n > 0
-    except Exception as e:
-        logger.debug("Odds prefetch failed: %s", e)
-    return False
-
-
 def predict_all_tournament(
     finished_only: bool = False,
     verbose: bool = False,
@@ -249,7 +233,6 @@ def predict_all_tournament(
     EloRatingFetcher().fetch("Brazil")
 
     correct = total = score_hits = 0
-    recommended_entries: List[tuple] = []
     for i, fx in enumerate(fixtures, 1):
         home = fx["home_team_name_en"]
         away = fx["away_team_name_en"]
@@ -265,14 +248,6 @@ def predict_all_tournament(
         print(f"\n[{i}/{len(fixtures)}]")
         show_actual = finished_only or finished
         print_prediction(home, away, result, wc_ctx, show_actual=show_actual, verbose=verbose)
-
-        if result.get("status") == "success":
-            pred = result["prediction"]
-            ba = getattr(pred, "betting_analysis", None)
-            if ba:
-                pool = ba.picks or ba.recommended
-                for pick in pool:
-                    recommended_entries.append((home, away, pick))
 
         if show_actual and wc_ctx.get("home_goals") is not None and result["status"] == "success":
             total += 1
@@ -290,155 +265,9 @@ def predict_all_tournament(
         print(f"Exact score accuracy: {score_hits}/{total} ({100*score_hits/total:.0f}%)")
         print("Note: uses in-sample match_profiles (calibrated mu). See --backtest for honest OOS metrics.")
 
-    if recommended_entries:
-        from models.betting_analysis import build_parlays
-        from models.stats_display import render_parlays, render_recommended_list
-
-        parlays = build_parlays(recommended_entries)
-        for line in render_parlays(parlays):
-            print(line)
-        for line in render_recommended_list(recommended_entries):
-            print(line)
-    elif fixtures and not finished_only:
-        print("\n  No high-confidence model picks for these fixtures.")
-
     tbd = wc.tbd_fixtures()
     if tbd and not finished_only:
         print(f"\n({len(tbd)} knockout slots TBD — teams not confirmed yet, skipped)")
-
-
-def print_odds_check(sample_bets: int = 5) -> None:
-    """Audit odds coverage and sample model picks vs book prices."""
-    import random
-
-    from ingestion.odds import (
-        best_price_for_bet,
-        bookmaker_snapshot,
-        market_lines,
-        odds_coverage,
-    )
-    from models.betting_analysis import describe_pick
-
-    wc = WorldCupFetcher()
-    upcoming = wc.upcoming_fixtures()
-    _prefetch_odds()
-    report = odds_coverage(upcoming)
-
-    print(f"\n=== Odds coverage ({report['n_with_odds']}/{report['n_fixtures']} upcoming) ===")
-    print(f"  API/cache events: {report['n_events_in_cache']}")
-    if report["matched"]:
-        avg = sum(x["n_books"] for x in report["matched"]) / len(report["matched"])
-        print(f"  Avg sportsbooks per match: {avg:.0f}")
-    if report["missing"]:
-        print(f"  Missing ({report['n_missing']}) — not listed by books yet or name mismatch:")
-        for m in report["missing"]:
-            print(f"    • {m['home']} vs {m['away']}")
-
-    for s in report["matched"][:3]:
-        h, a = s["home"], s["away"]
-        snap = bookmaker_snapshot(h, a)
-        if not snap:
-            continue
-        print(f"\n  {h} vs {a} — {snap['n_bookmakers_h2h']} books (1X2 spread):")
-        h2h = snap["h2h"]
-        for side, key in ((h, "decimal_home"), ("Draw", "decimal_draw"), (a, "decimal_away")):
-            prices = [r[key] for r in h2h]
-            print(f"    {side:14}  low {min(prices):.2f}  avg {sum(prices)/len(prices):.2f}  high {max(prices):.2f}")
-
-    pool: List[tuple] = []
-    for fx in report["matched"]:
-        h, a = fx["home"], fx["away"]
-        wc_ctx = wc.fixture_context(h, a)
-        result = predict(h, a, match_date=wc_ctx.get("match_date"), use_profiles=False)
-        if result.get("status") != "success":
-            continue
-        ba = getattr(result["prediction"], "betting_analysis", None)
-        if not ba:
-            continue
-        for pick in (ba.recommended or ba.picks[:1]):
-            pool.append((h, a, pick))
-
-    if not pool:
-        print("\n  No model picks to sample.")
-        return
-
-    from models.betting_analysis import fair_odds
-
-    random.shuffle(pool)
-    n = min(sample_bets, len(pool))
-    print(f"\n=== Random bet price check ({n} picks) ===")
-    for h, a, pick in pool[:n]:
-        detail = describe_pick(h, a, pick)
-        best = best_price_for_bet(h, a, pick.market, pick.selection)
-        ml = market_lines(h, a)
-        avg_note = ""
-        if ml and best:
-            if pick.market == "1X2":
-                key = "draw" if pick.selection == "Draw" else (
-                    "home" if pick.selection == h else "away"
-                )
-                avg = ml.get(f"decimal_{key}")
-                if avg:
-                    avg_note = f" (avg {avg:.2f})"
-            elif pick.market.startswith("O/U"):
-                side = "under" if pick.selection.lower().startswith("under") else "over"
-                avg = ml.get(f"decimal_{side}")
-                if avg:
-                    avg_note = f" (avg {avg:.2f})"
-        book = (best or {}).get("bookmaker", "?")
-        price = (best or {}).get("decimal_odds", pick.decimal_odds)
-        print(f"  • {h} vs {a}")
-        print(
-            f"      {detail['bet']}  model {100 * pick.model_prob:.0f}%  "
-            f"fair {fair_odds(pick.model_prob):.2f}  book @{price:.2f} on {book}{avg_note}"
-        )
-
-
-def print_model_picks(
-    on_date: Optional[date] = None,
-    forward_only: bool = True,
-) -> None:
-    """Scan fixtures and rank model-aligned picks by confidence."""
-    from models.betting_analysis import build_parlays
-    from models.stats_display import render_parlays, render_recommended_list
-
-    wc = WorldCupFetcher()
-    if on_date is not None:
-        fixtures = _fixtures_on_date(wc, on_date, finished_only=False)
-        label = on_date.isoformat()
-    else:
-        fixtures = wc.upcoming_fixtures()
-        label = "upcoming"
-
-    recommended_entries: List[tuple] = []
-    for fx in fixtures:
-        home = fx["home_team_name_en"]
-        away = fx["away_team_name_en"]
-        wc_ctx = wc.fixture_context(home, away)
-        if wc_ctx.get("finished"):
-            continue
-        result = predict(
-            home, away, match_date=wc_ctx.get("match_date"), use_profiles=False if forward_only else None,
-        )
-        if result.get("status") != "success":
-            continue
-        ba = getattr(result["prediction"], "betting_analysis", None)
-        if not ba:
-            continue
-        pool = ba.picks or ba.recommended
-        for pick in pool:
-            recommended_entries.append((home, away, pick))
-
-    print(f"\n=== Model picks ({label}, {len(fixtures)} fixtures scanned) ===")
-    if not recommended_entries:
-        print("  No high-confidence model picks found.")
-        return
-
-    parlays = build_parlays(recommended_entries)
-    for line in render_parlays(parlays):
-        print(line)
-    for line in render_recommended_list(recommended_entries):
-        print(line)
 
 
 def interactive_loop() -> None:
@@ -446,7 +275,7 @@ def interactive_loop() -> None:
     teams = wc.list_teams()
     print("\n=== FIFA 2026 Match Predictor ===")
     print("Enter:  Mexico vs South Africa")
-    print("Commands:  all | today | finished | teams | picks | quit")
+    print("Commands:  all | today | finished | teams | quit")
     print(f"({len(teams)} teams in tournament)\n")
 
     while True:
@@ -465,9 +294,6 @@ def interactive_loop() -> None:
             continue
         if low == "today":
             predict_all_tournament(finished_only=False, on_date=date.today(), remaining_only=True)
-            continue
-        if low == "picks":
-            print_model_picks(on_date=date.today())
             continue
         if low == "finished":
             predict_all_tournament(finished_only=True)
@@ -544,11 +370,6 @@ def main(argv: Optional[list] = None) -> int:
         help="WC backtest in-sample + forward (slower; calibrated replay)",
     )
     parser.add_argument(
-        "--picks",
-        action="store_true",
-        help="Rank model-aligned picks for upcoming fixtures",
-    )
-    parser.add_argument(
         "--fetch-injuries",
         action="store_true",
         help="Fetch live WC injuries (API-Football if keyed + free news RSS) -> data/injuries.json",
@@ -564,14 +385,9 @@ def main(argv: Optional[list] = None) -> int:
         help="Launch the Streamlit dashboard (pip install streamlit)",
     )
     parser.add_argument(
-        "--odds-check",
-        action="store_true",
-        help="Audit odds coverage, multi-book spreads, and sample random bet prices",
-    )
-    parser.add_argument(
         "--fast",
         action="store_true",
-        help="Fast predict: skip live injury API, player props, API stat pulls (~same 1X2/xG)",
+        help="Fast predict: skip the live injury API and API stat pulls (same win/draw/loss and xG)",
     )
     parser.add_argument("--verbose", "-v", action="store_true", help="Show factor/squad detail + debug logs")
     parser.add_argument(
@@ -597,8 +413,6 @@ def main(argv: Optional[list] = None) -> int:
     if args.gui:
         return launch_gui()
 
-    if args.odds_check:
-        print_odds_check()
         return 0
 
     if args.fetch_injuries:
@@ -633,19 +447,6 @@ def main(argv: Optional[list] = None) -> int:
 
     if args.all:
         predict_all_tournament(finished_only=False, verbose=args.verbose, forward_only=args.forward)
-        return 0
-
-    if getattr(args, "picks", False):
-        on_date = None
-        if args.today:
-            on_date = date.today()
-        elif args.date:
-            try:
-                on_date = datetime.strptime(args.date, "%Y-%m-%d").date()
-            except ValueError:
-                print("ERROR: --date must be YYYY-MM-DD")
-                return 1
-        print_model_picks(on_date=on_date, forward_only=args.forward)
         return 0
 
     if args.today:

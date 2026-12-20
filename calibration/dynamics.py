@@ -1,6 +1,6 @@
 """Physics-inspired dynamics for international football strength.
 
-Three ideas not in the baseline Elo→Poisson stack:
+Two ideas not in the baseline Elo→Poisson stack:
 
 1. **Ornstein–Uhlenbeck form** — latent strength mean-reverts to Elo with speed κ;
    recent over/under-performance pulls rating temporarily (stochastic calculus).
@@ -8,8 +8,7 @@ Three ideas not in the baseline Elo→Poisson stack:
 2. **Damped momentum** — goal-differential *velocity* with exponential friction
    (Newtonian: hot/cold runs decay rather than persisting forever).
 
-3. **Entropy trust** — Shannon entropy of the model 1X2 vector sets how much
-   to lean on market odds when blending (high uncertainty → more market weight).
+`outcome_entropy` measures how uncertain a win/draw/loss forecast is.
 
 All coefficients are config-driven priors with hard caps; disabled by default
 sub-components fall back to neutral (no change).
@@ -18,7 +17,7 @@ sub-components fall back to neutral (no change).
 from __future__ import annotations
 
 import math
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 from utils import get_config
 
@@ -130,20 +129,3 @@ def outcome_entropy(p_home: float, p_draw: float, p_away: float) -> float:
     h = -sum(p * math.log(p) for p in probs)
     h_max = math.log(3.0)
     return h / h_max if h_max > 0 else 1.0
-
-
-def entropy_market_blend_k(
-    p_home: float,
-    p_draw: float,
-    p_away: float,
-    base_k: Optional[float] = None,
-) -> float:
-    """Dynamic market weight: trust books more when model is uncertain."""
-    if not _dcfg_bool("entropy_blend.enabled", True):
-        return float(base_k if base_k is not None else get_config("odds.blend_k", 0.25))
-    base = float(base_k if base_k is not None else _dcfg("entropy_blend.base_k", 0.20))
-    entropy_w = _dcfg("entropy_blend.entropy_weight", 0.18)
-    k = base + entropy_w * outcome_entropy(p_home, p_draw, p_away)
-    k_min = _dcfg("entropy_blend.k_min", 0.05)
-    k_max = _dcfg("entropy_blend.k_max", 0.45)
-    return max(k_min, min(k_max, k))

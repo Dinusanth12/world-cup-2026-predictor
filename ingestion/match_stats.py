@@ -242,7 +242,7 @@ def _avg_profile(rows: List[Dict[str, float]]) -> Dict[str, float]:
     return {k: sum(r.get(k, 0.0) for r in rows) / len(rows) for k in keys}
 
 
-def team_betting_profile_api(team: str, before_date: Optional[date] = None):
+def team_stat_profile_api(team: str, before_date: Optional[date] = None):
     """Full for/against profile from API-Football recent fixtures."""
     if not bool(_cfg("enabled", True)):
         return None

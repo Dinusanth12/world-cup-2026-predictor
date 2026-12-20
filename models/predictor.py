@@ -102,9 +102,6 @@ class MatchPredictor:
         away_elo_raw: Optional[float] = None,
         squad_value_home: Optional[dict] = None,
         squad_value_away: Optional[dict] = None,
-        market_probs: Optional[dict] = None,
-        market_lines: Optional[dict] = None,
-        market_total_lam: Optional[float] = None,
         is_knockout: bool = False,
         match_date=None,
         finished: bool = False,
@@ -157,7 +154,6 @@ class MatchPredictor:
             h_elo, a_elo, team_a or "Home", team_b or "Away", params,
             n_home_wc=n_home_wc, n_away_wc=n_away_wc, mu_mult=mu_mult,
             venue_country=venue_country,
-            market_total_lam=market_total_lam,
             total_mu_mult=total_mu_mult,
             use_profiles=bool(use_profiles),
             match_date=match_date,
@@ -169,31 +165,7 @@ class MatchPredictor:
         p_draw_m = result["p_draw"]
         p_away_m = result["p_away_win"]
 
-        lines = market_lines or market_probs
-        p_home_v, p_draw_v, p_away_v = p_home_m, p_draw_m, p_away_m
-
-        # Optional probability-level market anchor: p = (1-k)*model + k*market.
         p_home, p_draw, p_away = p_home_m, p_draw_m, p_away_m
-        blend_k = 0.0
-        if market_probs is not None:
-            from calibration.dynamics import entropy_market_blend_k
-
-            blend_k = entropy_market_blend_k(p_home_m, p_draw_m, p_away_m)
-            mh = float(market_probs.get("p_home", p_home_m))
-            md = float(market_probs.get("p_draw", p_draw_m))
-            ma = float(market_probs.get("p_away", p_away_m))
-            s = mh + md + ma
-            if s > 0:
-                mh, md, ma = mh / s, md / s, ma / s
-                p_home = (1 - blend_k) * p_home_m + blend_k * mh
-                p_draw = (1 - blend_k) * p_draw_m + blend_k * md
-                p_away = (1 - blend_k) * p_away_m + blend_k * ma
-
-        pick_ph, pick_pd, pick_pa = p_home_m, p_draw_m, p_away_m
-        pick_reason = "model"
-        if not bool(get_config("odds.score_pick_uses_model", True)) and blend_k > 0:
-            pick_ph, pick_pd, pick_pa = p_home, p_draw, p_away
-            pick_reason = "blend"
 
         pred_h, pred_a = int(result["pred_home_goals"]), int(result["pred_away_goals"])
         matrix = result.get("score_matrix")
@@ -276,16 +248,10 @@ class MatchPredictor:
             away_elo_eff=a_elo,
             squad_value_home=squad_value_home,
             squad_value_away=squad_value_away,
-            market_probs=market_probs,
-            market_blend_k=blend_k,
             p_home_model=p_home_m,
             p_draw_model=p_draw_m,
             p_away_model=p_away_m,
-            p_home_value=p_home_v,
-            p_draw_value=p_draw_v,
-            p_away_value=p_away_v,
             pick_outcome_key=outcome_key,
-            pick_reason=pick_reason,
             pred_score_home=int(pred_h),
             pred_score_away=int(pred_a),
             used_profile=bool(result.get("used_profile")),

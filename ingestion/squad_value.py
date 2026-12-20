@@ -9,7 +9,7 @@ the signal that Elo lags (a roster of strong European-based players whose result
 haven't yet accumulated Elo, e.g. the USA).
 
 The squad-strength rating is built from INDIVIDUAL players (all coefficients are
-FIXED PRIORS, never fit on WC games — see DATA_SOURCES_RESEARCH.md):
+FIXED PRIORS, never fit on WC games; the README covers the blend):
 
   MONEY (players.csv, most-recent value per player):
     * top-N (default 23) squad value      -> primary roster-quality number

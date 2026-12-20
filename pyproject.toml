@@ -5,24 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fifa-prediction"
 version = "0.1.0"
-description = "Dynamic FIFA Match Prediction System using statistical models and LLM interpretation"
+description = "World Cup 2026 match predictor: Elo ratings into a Dixon-Coles score model, marked against the real tournament"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-authors = [{name = "FIFA Prediction Team"}]
+authors = [{name = "Dinusanth Surendran"}]
 
 dependencies = [
     "requests>=2.31.0",
     "pandas>=2.0.0",
     "numpy>=1.24.0",
     "scipy>=1.10.0",
-    "scikit-learn>=1.3.0",
-    "pydantic>=2.0.0",
     "pyyaml>=6.0",
     "python-dateutil>=2.8.0",
-    "sqlalchemy>=2.0.0",
-    "openai>=1.0.0",
-    "beautifulsoup4>=4.12.0",
-    "lxml>=4.9.0",
 ]
 
 [project.optional-dependencies]

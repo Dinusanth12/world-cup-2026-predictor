@@ -64,11 +64,6 @@ class MatchContext:
     # Historical H2H
     h2h_matches: List[Match] = None
     
-    # Market odds
-    market_odds_home: Optional[float] = None  # American odds
-    market_odds_draw: Optional[float] = None
-    market_odds_away: Optional[float] = None
-    
     def __post_init__(self):
         if self.team_a_recent_matches is None:
             self.team_a_recent_matches = []
@@ -151,23 +146,17 @@ class PredictionResult:
     mu_home_mult: float = 1.0
     mu_away_mult: float = 1.0
     factor_breakdown: Optional[List[dict]] = None
-    # Effective-rating blend (Elo + squad value) and market-odds blend info.
+    # Effective-rating blend (Elo + squad value).
     home_elo_raw: Optional[float] = None
     away_elo_raw: Optional[float] = None
     home_elo_eff: Optional[float] = None
     away_elo_eff: Optional[float] = None
     squad_value_home: Optional[dict] = None
     squad_value_away: Optional[dict] = None
-    market_probs: Optional[dict] = None
-    market_blend_k: float = 0.0
     p_home_model: Optional[float] = None
     p_draw_model: Optional[float] = None
     p_away_model: Optional[float] = None
-    p_home_value: Optional[float] = None
-    p_draw_value: Optional[float] = None
-    p_away_value: Optional[float] = None
     pick_outcome_key: Optional[str] = None
-    pick_reason: str = "model"
     # Integer score prediction (Dixon-Coles matrix mode — the exact scoreline).
     pred_score_home: int = 0
     pred_score_away: int = 0
@@ -178,8 +167,6 @@ class PredictionResult:
     unavailable_away: Optional[List[str]] = None
     match_stats: Optional[Any] = None  # MatchStatsEstimate
     score_matrix: Optional[Any] = None
-    market_lines: Optional[dict] = None
-    betting_analysis: Optional[Any] = None
     
     def to_dict(self) -> dict:
         """Convert to JSON-serializable dict."""

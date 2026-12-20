@@ -1,4 +1,4 @@
-"""Unified team for/against betting profiles (ESPN + API-Football)."""
+"""Unified team for/against stat profiles (ESPN + API-Football)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class TeamBettingProfile:
+class TeamStatProfile:
     """Recent per-match averages — attacking and defensive tendencies."""
 
     team: str
@@ -70,10 +70,10 @@ def _avg_samples(samples: List[Dict[str, float]], key: str) -> float:
     return sum(s.get(key, 0.0) for s in samples) / len(samples)
 
 
-def _profile_from_samples(team: str, samples: List[Dict[str, float]], source: str) -> Optional[TeamBettingProfile]:
+def _profile_from_samples(team: str, samples: List[Dict[str, float]], source: str) -> Optional[TeamStatProfile]:
     if not samples:
         return None
-    return TeamBettingProfile(
+    return TeamStatProfile(
         team=team,
         source=source,
         n_matches=len(samples),
@@ -97,10 +97,10 @@ def _profile_from_samples(team: str, samples: List[Dict[str, float]], source: st
 
 
 def _blend_profiles(
-    primary: Optional[TeamBettingProfile],
-    secondary: Optional[TeamBettingProfile],
+    primary: Optional[TeamStatProfile],
+    secondary: Optional[TeamStatProfile],
     weight: float,
-) -> Optional[TeamBettingProfile]:
+) -> Optional[TeamStatProfile]:
     if primary is None:
         return secondary
     if secondary is None or weight <= 0:
@@ -114,7 +114,7 @@ def _blend_profiles(
         return (1.0 - w) * a + w * b_
 
     n = int(round((1.0 - w) * primary.n_matches + w * secondary.n_matches))
-    return TeamBettingProfile(
+    return TeamStatProfile(
         team=primary.team,
         source=src,
         n_matches=max(n, 1),
@@ -137,29 +137,29 @@ def _blend_profiles(
     )
 
 
-def team_betting_profile(
+def team_stat_profile(
     team: str,
     before_date: Optional[date] = None,
     hist=None,
-) -> Optional[TeamBettingProfile]:
+) -> Optional[TeamStatProfile]:
     """Recent for/against profile — ESPN first, API-Football fallback/blend."""
     if not bool(_cfg("enabled", True)):
         return None
 
-    espn_prof: Optional[TeamBettingProfile] = None
-    api_prof: Optional[TeamBettingProfile] = None
+    espn_prof: Optional[TeamStatProfile] = None
+    api_prof: Optional[TeamStatProfile] = None
 
     try:
-        from ingestion.espn_stats import team_betting_profile_espn
+        from ingestion.espn_stats import team_stat_profile_espn
 
-        espn_prof = team_betting_profile_espn(team, before_date, hist)
+        espn_prof = team_stat_profile_espn(team, before_date, hist)
     except Exception as e:
         logger.debug("ESPN team profile skipped for %s: %s", team, e)
 
     try:
-        from ingestion.match_stats import team_betting_profile_api
+        from ingestion.match_stats import team_stat_profile_api
 
-        api_prof = team_betting_profile_api(team, before_date)
+        api_prof = team_stat_profile_api(team, before_date)
     except Exception as e:
         logger.debug("API team profile skipped for %s: %s", team, e)
 
@@ -174,25 +174,25 @@ def profile_pair(
     away: str,
     before_date: Optional[date] = None,
     hist=None,
-) -> Dict[str, Optional[TeamBettingProfile]]:
+) -> Dict[str, Optional[TeamStatProfile]]:
     return {
-        "home": team_betting_profile(home, before_date, hist),
-        "away": team_betting_profile(away, before_date, hist),
+        "home": team_stat_profile(home, before_date, hist),
+        "away": team_stat_profile(away, before_date, hist),
     }
 
 
-def betting_takeaways(
+def profile_notes(
     home: str,
     away: str,
-    home_prof: Optional[TeamBettingProfile],
-    away_prof: Optional[TeamBettingProfile],
+    home_prof: Optional[TeamStatProfile],
+    away_prof: Optional[TeamStatProfile],
 ) -> List[str]:
     """Short comparison notes from recent for/against profiles."""
     if not home_prof and not away_prof:
         return []
     notes: List[str] = []
 
-    def _note(team: str, prof: TeamBettingProfile, opp: str, opp_prof: Optional[TeamBettingProfile]):
+    def _note(team: str, prof: TeamStatProfile, opp: str, opp_prof: Optional[TeamStatProfile]):
         if prof.n_matches < 1:
             return
         src = f"{prof.n_matches}g via {prof.source}"

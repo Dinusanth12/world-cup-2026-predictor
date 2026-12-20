@@ -37,24 +37,6 @@ def dynamic_rho(mu_h: float, mu_a: float, base_rho: float) -> float:
     return base_rho + t * (rho_hi - base_rho)
 
 
-def blend_total_mu(
-    mu_h: float,
-    mu_a: float,
-    market_lam: Optional[float],
-    blend_k: float,
-) -> Tuple[float, float]:
-    """Blend expected total goals toward a market-implied lambda, keeping the split."""
-    if market_lam is None or blend_k <= 0:
-        return mu_h, mu_a
-    cur = mu_h + mu_a
-    if cur <= 1e-9:
-        return mu_h, mu_a
-    sigma = mu_h / cur
-    lam = (1.0 - blend_k) * cur + blend_k * float(market_lam)
-    lam = max(lam, 0.5)
-    return lam * sigma, lam * (1.0 - sigma)
-
-
 def pick_modal_score(matrix: np.ndarray) -> Tuple[int, int]:
     """Most probable scoreline from a normalized score matrix."""
     idx = int(np.argmax(matrix))

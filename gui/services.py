@@ -7,11 +7,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ingestion.worldcup import WorldCupFetcher
 from main import predict
-from models.match_view import MatchView, build_match_view, build_parlay_views
+from models.match_view import MatchView, build_match_view
 
 # Bump when prediction/score logic or GUI layout contract changes.
-PRED_CACHE_VERSION = "v23"
-GUI_LAYOUT_VERSION = "picks-v4"
+PRED_CACHE_VERSION = "v25"
+GUI_LAYOUT_VERSION = "forecast-v2"
 
 
 def list_teams() -> List[str]:
@@ -41,11 +41,15 @@ def _predicted_outcome(view: MatchView) -> str:
 
 
 def _use_profiles_for(wc_ctx: dict, *, forward: bool) -> bool | None:
-    """Finished games always use calibrated profiles (exact replay scores)."""
-    if wc_ctx.get("finished"):
-        return True
+    """Pre-match model everywhere, so a finished game shows what was forecast beforehand.
+
+    Per-match profiles are fitted to the real result; they are only used when forward=False
+    (a deliberate replay), never as the default view.
+    """
     if forward:
         return False
+    if wc_ctx.get("finished"):
+        return True
     return None
 
 
@@ -157,10 +161,6 @@ def _apply_views_to_session(views: List[MatchView], cal: Dict[str, Any], window_
     st.session_state["all_views"] = views
     st.session_state["result_views"] = [v for v in views if v.finished]
     st.session_state["upcoming_views"] = [v for v in views if not v.finished]
-    st.session_state["pick_views"] = [
-        v for v in views
-        if not v.finished and (v.best_bets or v.player_prop_bets)
-    ]
     st.session_state["gui_cal_n"] = int(cal.get("n_games") or cal.get("trained") or 0)
     st.session_state["gui_window_key"] = window_key
     st.session_state["gui_loaded_key"] = f"{PRED_CACHE_VERSION}|{window_key}"
@@ -178,7 +178,7 @@ def clear_gui_view_cache() -> None:
         st.cache_data.clear()
         for key in (
             "window_views", "all_views", "result_views", "upcoming_views",
-            "pick_views", "gui_loaded_key", "gui_window_key", "gui_cal_n",
+            "gui_loaded_key", "gui_window_key", "gui_cal_n",
         ):
             st.session_state.pop(key, None)
     except Exception:
@@ -345,16 +345,11 @@ def _predict_view(
 
 
 def resolve_match_detail_view(view: MatchView) -> MatchView:
-    """Re-predict with full picks/player props when the batch view is light."""
-    from utils import get_config
-
-    want_props = bool(get_config("runtime.gui.include_player_props", True))
-    missing_props = want_props and not view.player_prop_bets
-    missing_picks = not view.best_bets
-    if not missing_props and not missing_picks:
+    """Re-predict with the full event timeline when the batch view is light."""
+    if view.event_timeline is not None:
         return view
     try:
-        return predict_match(view.home, view.away, forward=not view.finished)
+        return predict_match(view.home, view.away, forward=True)
     except Exception:
         return view
 
@@ -368,91 +363,6 @@ def predict_match(home: str, away: str, *, forward: bool = True) -> MatchView:
     if view is None:
         raise RuntimeError("Prediction failed")
     return view
-
-
-def _collect_recommended(fixtures, wc, *, forward: bool, on_date: date | None = None):
-    views: List[MatchView] = []
-    recommended: List[tuple] = []
-    for fx in fixtures:
-        home = fx["home_team_name_en"]
-        away = fx["away_team_name_en"]
-        wc_ctx = wc.fixture_context(home, away)
-        if on_date is not None and wc_ctx.get("finished"):
-            continue
-        use_prof = _use_profiles_for(wc_ctx, forward=forward)
-        view = _predict_view(home, away, wc_ctx, use_prof=use_prof)
-        if view is None:
-            continue
-        views.append(view)
-        for pick in view.all_picks:
-            recommended.append((home, away, pick))
-    return views, recommended
-
-
-def load_finished_results(
-    forward: bool = True,
-) -> Tuple[List[MatchView], int, int, int]:
-    """All finished WC games: views, outcome hits, score hits, total."""
-    cache = st_session_cache()
-    cache_key = f"results|v3|{forward}"
-    if cache_key in cache:
-        return cache[cache_key]
-
-    wc = WorldCupFetcher()
-    fixtures = wc.all_fixtures(finished_only=True)
-    refresh_injuries_for_fixtures(fixtures, force=False)
-
-    views: List[MatchView] = []
-    outcome_hits = score_hits = 0
-    for fx in fixtures:
-        home = fx["home_team_name_en"]
-        away = fx["away_team_name_en"]
-        wc_ctx = wc.fixture_context(home, away)
-        use_prof = _use_profiles_for(wc_ctx, forward=forward)
-        view = _predict_view(home, away, wc_ctx, use_prof=use_prof)
-        if view is None:
-            continue
-        views.append(view)
-        hg = wc_ctx.get("home_goals")
-        ag = wc_ctx.get("away_goals")
-        if hg is not None and ag is not None:
-            actual = _outcome_from_score(int(hg), int(ag))
-            if _predicted_outcome(view) == actual:
-                outcome_hits += 1
-            if view.pred_score == f"{hg}-{ag}":
-                score_hits += 1
-
-    total = len(views)
-    result = views, outcome_hits, score_hits, total
-    cache[cache_key] = result
-    return result
-
-
-def load_fixtures_for_date(target: date, *, forward: bool = True) -> List[MatchView]:
-    """All fixtures on a calendar day (finished + still to play)."""
-    from cli import _fixtures_on_date
-
-    cache = st_session_cache()
-    cache_key = f"day|v2|{target.isoformat()}|{forward}"
-    if cache_key in cache:
-        return cache[cache_key]
-
-    wc = WorldCupFetcher()
-    fixtures = _fixtures_on_date(wc, target, finished_only=False)
-    refresh_injuries_for_fixtures(fixtures, force=False)
-
-    views: List[MatchView] = []
-    for fx in fixtures:
-        home = fx["home_team_name_en"]
-        away = fx["away_team_name_en"]
-        wc_ctx = wc.fixture_context(home, away)
-        use_prof = _use_profiles_for(wc_ctx, forward=forward)
-        view = _predict_view(home, away, wc_ctx, use_prof=use_prof)
-        if view is not None:
-            views.append(view)
-
-    cache[cache_key] = views
-    return views
 
 
 def load_upcoming_fixtures(forward: bool = True) -> List[MatchView]:
@@ -477,89 +387,3 @@ def load_upcoming_fixtures(forward: bool = True) -> List[MatchView]:
 
     cache[cache_key] = views
     return views
-
-
-def load_today_board(
-    target_date: date | None = None,
-    forward: bool = True,
-) -> Tuple[List[MatchView], List[MatchView], List[dict], List[dict]]:
-    """Fixtures on target_date: upcoming views, finished views, cross parlays, per-game parlays."""
-    from cli import _partition_fixtures_on_date
-
-    target = target_date or date.today()
-    cache = st_session_cache()
-    cache_key = f"board|v5|{target.isoformat()}|{forward}"
-    if cache_key in cache:
-        return cache[cache_key]
-
-    wc = WorldCupFetcher()
-    finished_fx, fixtures = _partition_fixtures_on_date(wc, target)
-    refresh_injuries_for_fixtures(list(finished_fx) + list(fixtures), force=False)
-
-    views, recommended = _collect_recommended(fixtures, wc, forward=forward)
-    finished_views: List[MatchView] = []
-    for fx in finished_fx:
-        home = fx["home_team_name_en"]
-        away = fx["away_team_name_en"]
-        wc_ctx = wc.fixture_context(home, away)
-        view = _predict_view(home, away, wc_ctx, use_prof=_use_profiles_for(wc_ctx, forward=forward))
-        if view is not None:
-            finished_views.append(view)
-
-    cross_parlays, _ = build_parlay_views(recommended)
-    game_parlays = [
-        {
-            "home": v.home,
-            "away": v.away,
-            "match": f"{v.home} vs {v.away}",
-            "parlays": v.game_parlays,
-        }
-        for v in views
-        if v.game_parlays
-    ]
-    result = views, finished_views, cross_parlays, game_parlays
-    cache[cache_key] = result
-    return result
-
-
-def load_best_picks(
-    forward: bool = True,
-    on_date: date | None = None,
-) -> Tuple[List[MatchView], List[dict], List[dict]]:
-    """High-confidence model picks ranked by probability (no book odds)."""
-    from cli import _fixtures_on_date
-
-    cache = st_session_cache()
-    date_key = on_date.isoformat() if on_date else "upcoming"
-    cache_key = f"picks|v5|{date_key}|{forward}"
-    if cache_key in cache:
-        return cache[cache_key]
-
-    wc = WorldCupFetcher()
-    if on_date is not None:
-        fixtures = _fixtures_on_date(wc, on_date, finished_only=False)
-    else:
-        fixtures = wc.upcoming_fixtures()
-
-    refresh_injuries_for_fixtures(fixtures, force=False)
-
-    all_views, recommended = _collect_recommended(fixtures, wc, forward=forward, on_date=on_date)
-    views = [v for v in all_views if v.best_bets]
-    views.sort(
-        key=lambda v: -(v.top_pick.model_pct if v.top_pick else 0)
-    )
-
-    cross_parlays, _ = build_parlay_views(recommended)
-    game_parlays = [
-        {
-            "home": v.home,
-            "away": v.away,
-            "match": f"{v.home} vs {v.away}",
-            "parlays": v.game_parlays,
-        }
-        for v in all_views
-        if v.game_parlays
-    ]
-    result = views, cross_parlays, game_parlays
-    cache[cache_key] = result
-    return result

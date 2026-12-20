@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import time
@@ -43,8 +44,75 @@ class PlayerRateRow:
         return self.source != "prior" and self.minutes >= 90.0
 
 
+# Transfermarkt appearance totals, cached in-process.
+_APPEARANCES_CACHE: Dict[int, Any] = {}
+_APPEARANCES_AT: float = 0.0
+_APPEARANCES_TTL_S = 72 * 3600.0
+
+
+def _load_appearance_totals() -> Dict[int, Tuple[float, float, float, float, float]]:
+    """{player_id: (goals, assists, yellow_cards, minutes, apps)} in recent window."""
+    global _APPEARANCES_CACHE, _APPEARANCES_AT
+    ttl = _APPEARANCES_TTL_S
+    if _APPEARANCES_CACHE and (time.time() - _APPEARANCES_AT) < ttl:
+        return _APPEARANCES_CACHE
+
+    from ingestion.squad_value import _acfg, _load_appearances_bytes
+
+    if not bool(_acfg("enabled", True)):
+        _APPEARANCES_CACHE = {}
+        _APPEARANCES_AT = time.time()
+        return {}
+
+    try:
+        import pandas as pd
+
+        raw = _load_appearances_bytes()
+        df = pd.read_csv(
+            io.BytesIO(raw),
+            compression="gzip",
+            usecols=["player_id", "date", "goals", "assists", "yellow_cards", "minutes_played"],
+        )
+    except Exception as e:
+        logger.debug("Player appearance stats unavailable: %s", e)
+        _APPEARANCES_CACHE = {}
+        _APPEARANCES_AT = time.time()
+        return {}
+
+    since = str(_acfg("since", "2023-08-01"))
+    df = df[df["date"] >= since]
+    if df.empty:
+        _APPEARANCES_CACHE = {}
+        _APPEARANCES_AT = time.time()
+        return {}
+
+    df = df.fillna({"goals": 0, "assists": 0, "yellow_cards": 0, "minutes_played": 0})
+    grp = df.groupby("player_id").agg(
+        goals=("goals", "sum"),
+        assists=("assists", "sum"),
+        yellow=("yellow_cards", "sum"),
+        minutes=("minutes_played", "sum"),
+    )
+    out = {
+        int(pid): (float(r.goals), float(r.assists), float(r.yellow), float(r.minutes), 1.0)
+        for pid, r in grp.iterrows()
+    }
+    _APPEARANCES_CACHE = out
+    _APPEARANCES_AT = time.time()
+    return out
+
+
+def _player_name(rec: Dict[str, Any]) -> str:
+    for col in ("name", "player_name"):
+        if rec.get(col):
+            return str(rec[col]).strip()
+    first = str(rec.get("first_name", "") or "").strip()
+    last = str(rec.get("last_name", "") or "").strip()
+    return f"{first} {last}".strip() or "?"
+
+
 def _cfg(key: str, default: Any) -> Any:
-    return get_config(f"betting.player_rates.{key}", default)
+    return get_config(f"player_rates.{key}", default)
 
 
 def _api_key() -> Optional[str]:
@@ -198,7 +266,6 @@ def _tm_player_rates(team: str, as_of=None) -> Dict[str, PlayerRateRow]:
         return {}
     try:
         from ingestion.squad_value import _top_squad_players
-        from models.player_props import _load_appearance_totals, _player_name
     except Exception:
         return {}
 

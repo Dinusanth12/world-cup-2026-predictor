@@ -31,7 +31,7 @@ from models.match_clock import (
 
 
 def _cfg(key: str, default: Any) -> Any:
-    return get_config(f"betting.timeline_sim.{key}", default)
+    return get_config(f"timeline_sim.{key}", default)
 
 
 def implied_goal_rates(matrix: np.ndarray) -> Tuple[float, float]:
